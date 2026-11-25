@@ -15,6 +15,14 @@ class CategoryController extends Controller
         return Category::orderBy('sort_order')->orderBy('name')->get();
     }
 
+    /** Storefront list: active categories only, with their published product count. */
+    public function storefrontIndex()
+    {
+        return Category::where('is_active', true)
+            ->withCount(['products as products_count' => fn($q) => $q->where('status', 'published')])
+            ->orderBy('sort_order')->orderBy('name')->get();
+    }
+
     public function store(Request $request)
     {
         $data = $request->validate([

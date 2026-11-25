@@ -1,160 +1,248 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
+import { Phone, ChevronDown, Ruler, Scissors, Sparkles, ArrowRight } from 'lucide-react';
 import { productsApi } from '../../api/client';
-import { ChevronLeft, Phone } from 'lucide-react';
+import { useSite, storageUrl, formatPrice, splitList } from '../../lib/site';
+import { Img, WaIcon, ProductCard, usePageMeta, useReveal } from '../../components/store/ui';
 
-const WA_NUM      = import.meta.env.VITE_WA_NUMBER     || '918181816202';
-const TEL         = import.meta.env.VITE_PHONE         || '918181816202';
-const TEL_DISPLAY = import.meta.env.VITE_PHONE_DISPLAY || '+91 81818 16202';
-
-const WA_SVG = (
-  <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
-    <path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/>
-  </svg>
-);
+const PERKS = [Ruler, Scissors, Sparkles];
 
 export default function ProductDetail() {
-  const { id } = useParams();
-  const [activeImg, setActiveImg] = useState(0);
+  const { slug } = useParams();
+  const site = useSite();
+  const { s, waLink, telHref, phoneDisplay } = site;
+  const [active, setActive] = useState(0);
+  const [size, setSize] = useState('');
+  const scroller = useRef(null);
 
-  const { data: product, isLoading } = useQuery({
-    queryKey: ['public-product', id],
-    queryFn:  () => productsApi.publicShow(id).then(r => r.data),
+  const { data: product, isLoading, isError } = useQuery({
+    queryKey: ['public-product', slug],
+    queryFn: () => productsApi.publicShow(slug).then(r => r.data),
+    retry: false,
   });
 
-  if (isLoading) return (
-    <div className="min-h-screen flex items-center justify-center bg-white">
-      <div className="w-8 h-8 border-2 border-[#1565C0] border-t-transparent rounded-full animate-spin" />
-    </div>
-  );
+  const { data: related = [] } = useQuery({
+    queryKey: ['public-related', product?.category_id, product?.id],
+    queryFn: () => productsApi.publicList({ category_id: product.category_id, exclude: product.id, per_page: 4 }).then(r => r.data.data ?? []),
+    enabled: Boolean(product?.category_id),
+  });
 
-  if (!product) return (
-    <div className="min-h-screen flex flex-col items-center justify-center gap-4 bg-white">
-      <p className="font-display text-2xl text-[#6B82A8]">Product not found</p>
-      <Link to="/collections" className="text-xs tracking-widest uppercase text-[#1565C0]">← Back to Collections</Link>
-    </div>
-  );
+  useEffect(() => { setActive(0); setSize(''); scroller.current?.scrollTo({ left: 0 }); }, [slug]);
 
-  const images     = product.images ?? [];
-  const currentImg = images[activeImg];
-  const sku        = product.variants?.[0]?.sku;
+  const images = useMemo(() => {
+    const list = [...(product?.images ?? [])].sort((a, b) => (b.is_primary - a.is_primary) || (a.sort_order - b.sort_order));
+    return list.map(i => ({ ...i, url: storageUrl(i.path) }));
+  }, [product]);
 
-  const waText = encodeURIComponent(
-    `Hello Grace New Designers! I'm interested in:\n*${product.name}*${sku ? `\nRef: ${sku}` : ''}\n\nCould you share availability and pricing?`
-  );
-  const waHref = `https://wa.me/${WA_NUM}?text=${waText}`;
+  const sizes = useMemo(() => [...new Set((product?.variants ?? []).map(v => v.size).filter(Boolean))], [product]);
+  const price = useMemo(() => {
+    const prices = (product?.variants ?? []).map(v => Number(v.selling_price)).filter(Boolean);
+    if (!product?.show_price || !prices.length) return null;
+    const chosen = size && (product.variants.find(v => v.size === size)?.selling_price);
+    return chosen ? formatPrice(chosen) : `${prices.length > 1 && Math.min(...prices) !== Math.max(...prices) ? 'From ' : ''}${formatPrice(Math.min(...prices))}`;
+  }, [product, size]);
+
+  usePageMeta({ title: product?.name, description: product?.description?.slice(0, 160), image: images[0]?.url });
+  const ref = useReveal([product?.id, related.length]);
+
+  if (isLoading) return <ProductSkeleton />;
+
+  if (isError || !product) {
+    return (
+      <div className="wrap flex min-h-[70vh] flex-col items-center justify-center pt-[var(--hdr)] text-center">
+        <p className="eyebrow mb-4 text-peacock">Not found</p>
+        <h1 className="display text-5xl text-ink">This piece has <em className="italic text-peacock">moved</em></h1>
+        <p className="mt-4 max-w-sm text-stone">It may have been retired from the collection. Explore what's new instead.</p>
+        <Link to="/collections" className="btn-ink mt-10">Browse the collection <ArrowRight size={15} /></Link>
+      </div>
+    );
+  }
+
+  const sku = product.variants?.find(v => v.size === size)?.sku ?? product.variants?.[0]?.sku;
+  const pageUrl = `${window.location.origin}/products/${product.slug || product.id}`;
+  const waText = [
+    s('product_wa_message'),
+    `*${product.name}*`,
+    size && `Size: ${size}`,
+    sku && `Ref: ${sku}`,
+    pageUrl,
+  ].filter(Boolean).join('\n');
+  const waHref = waLink(waText);
+  const fittingHref = waLink(`Hello! I'd like to book a fitting consultation for the ${product.name}.\n${pageUrl}`);
+
+  const details = [
+    ['Description', product.description],
+    ['Fabric', product.fabric],
+    ['Craftsmanship', product.craftsmanship],
+    ['Fit', product.fit],
+    ['Care', product.care_notes],
+  ].filter(([, v]) => v);
+
+  const perks = splitList(s('usp_items')).slice(0, 3);
+  // "Ask for Price" only makes sense while the price is hidden.
+  const waLabel = price ? s('cta_wa_button', 'Enquire on WhatsApp') : s('product_wa_button');
+
+  const onScroll = e => {
+    const el = e.currentTarget;
+    setActive(Math.round(el.scrollLeft / el.clientWidth));
+  };
 
   return (
-    <div className="min-h-screen bg-white">
-      {/* Breadcrumb */}
-      <div className="pt-28 pb-6 px-6 max-w-6xl mx-auto bg-gradient-to-b from-[#F5F8FF] to-white">
-        <Link to="/collections"
-          className="inline-flex items-center gap-1 text-xs tracking-widest uppercase text-[#6B82A8] hover:text-[#1565C0] transition-colors">
-          <ChevronLeft size={14} /> Collections
-        </Link>
-      </div>
+    <div ref={ref}>
+      <div className="pt-[var(--hdr)]">
+        {/* Breadcrumb (desktop) */}
+        <nav aria-label="Breadcrumb" className="wrap hidden py-6 text-[0.68rem] uppercase tracking-[0.18em] text-stone lg:block">
+          <Link to="/" className="hover:text-ink">Home</Link><span className="mx-2">/</span>
+          <Link to="/collections" className="hover:text-ink">Collections</Link><span className="mx-2">/</span>
+          {product.category && <><Link to={`/collections?category=${product.category.id}`} className="hover:text-ink">{product.category.name}</Link><span className="mx-2">/</span></>}
+          <span className="text-ink">{product.name}</span>
+        </nav>
 
-      <div className="max-w-6xl mx-auto px-6 pb-24">
-        <div className="grid md:grid-cols-2 gap-12">
-
-          {/* Images */}
-          <div className="space-y-3">
-            <div className="aspect-[4/5] bg-[#F5F8FF] overflow-hidden border border-[#D4E2F4]">
-              {currentImg ? (
-                <img src={`/storage/${currentImg.path}`} alt={product.name}
-                  className="w-full h-full object-cover" />
-              ) : (
-                <div className="w-full h-full bg-gradient-to-br from-[#EEF4FF] to-[#F5F8FF]" />
-              )}
-            </div>
-            {images.length > 1 && (
-              <div className="flex gap-2 flex-wrap">
-                {images.map((img, i) => (
-                  <button key={img.id} onClick={() => setActiveImg(i)}
-                    className={`w-16 aspect-square border overflow-hidden transition-colors ${
-                      i === activeImg ? 'border-[#1565C0]' : 'border-[#D4E2F4] hover:border-[#6B82A8]'
-                    }`}>
-                    <img src={`/storage/${img.path}`} alt="" className="w-full h-full object-cover" />
-                  </button>
+        <div className="lg:wrap lg:grid lg:grid-cols-12 lg:gap-14">
+          {/* ── Gallery ── */}
+          <div className="lg:col-span-7">
+            {/* Mobile: swipe carousel */}
+            <div className="relative lg:hidden">
+              <div ref={scroller} onScroll={onScroll} className="scrollbar-none flex snap-x snap-mandatory overflow-x-auto">
+                {(images.length ? images : [{ id: 'ph', url: null }]).map((im, i) => (
+                  <div key={im.id} className="w-full shrink-0 snap-center">
+                    <Img src={im.url} alt={`${product.name}${i ? ` — view ${i + 1}` : ''}`} priority={i === 0} className="aspect-[4/5] w-full" label={product.name} />
+                  </div>
                 ))}
               </div>
-            )}
-          </div>
-
-          {/* Info */}
-          <div className="flex flex-col">
-            <p className="text-xs tracking-widest uppercase text-[#1565C0] mb-2 font-medium">{product.category?.name}</p>
-            <h1 className="font-display text-4xl font-light leading-tight text-[#0A1628] mb-2">{product.name}</h1>
-            {product.collection && (
-              <p className="text-sm text-[#6B82A8] mb-6">{product.collection.name} Collection</p>
-            )}
-
-            {/* Variants / sizes */}
-            {product.variants?.length > 0 && (
-              <div className="mb-6">
-                <p className="text-xs tracking-widest uppercase text-[#6B82A8] mb-3">Available sizes</p>
-                <div className="flex flex-wrap gap-2">
-                  {product.variants.map(v => (
-                    <span key={v.id}
-                      className={`border px-3 py-1.5 text-xs ${
-                        v.qty_on_hand - v.qty_reserved > 0
-                          ? 'border-[#D4E2F4] text-[#0A1628] bg-[#F5F8FF]'
-                          : 'border-[#D4E2F4] text-[#9BB0CC] line-through bg-white'
-                      }`}>
-                      {v.size ?? v.sku}
-                    </span>
+              {images.length > 1 && (
+                <div className="absolute bottom-4 left-1/2 flex -translate-x-1/2 gap-1.5">
+                  {images.map((im, i) => (
+                    <button key={im.id} type="button" aria-label={`Show image ${i + 1}`}
+                      onClick={() => scroller.current?.scrollTo({ left: i * scroller.current.clientWidth, behavior: 'smooth' })}
+                      className={`h-1.5 rounded-full transition-all duration-500 ${i === active ? 'w-6 bg-ivory' : 'w-1.5 bg-ivory/50'}`} />
                   ))}
                 </div>
-              </div>
-            )}
-
-            {product.fabric && (
-              <div className="mb-6 pb-6 border-b border-[#D4E2F4]">
-                <p className="text-xs tracking-widest uppercase text-[#6B82A8] mb-1">Fabric</p>
-                <p className="text-sm text-[#0A1628]">{product.fabric}</p>
-              </div>
-            )}
-
-            {product.description && (
-              <div className="mb-8 pb-8 border-b border-[#D4E2F4]">
-                <p className="text-sm text-[#6B82A8] leading-relaxed whitespace-pre-line">{product.description}</p>
-              </div>
-            )}
-
-            {/* Price note */}
-            <div className="bg-[#F5F8FF] border border-[#D4E2F4] p-4 mb-6">
-              <p className="text-xs text-[#6B82A8] leading-relaxed">
-                Pricing depends on fabric, customisation and measurement requirements.
-                Every garment is made to order — contact us for an exact quote.
-              </p>
+              )}
             </div>
 
-            {/* Contact buttons */}
-            <a href={waHref}
-              className="flex items-center justify-center gap-3 bg-[#25D366] text-black py-4 text-xs font-medium tracking-widest uppercase hover:bg-[#1dc856] transition-colors mb-3 shadow-md">
-              {WA_SVG} Ask for Price on WhatsApp
-            </a>
-            <a href={`tel:+${TEL}`}
-              className="flex items-center justify-center gap-2 bg-gradient-to-r from-[#1565C0] to-[#29ABE2] text-white py-3 text-xs font-medium tracking-widest uppercase hover:from-[#1976D2] hover:to-[#4FC3F7] transition-all mb-3 shadow-sm">
-              <Phone size={14} /> Call {TEL_DISPLAY}
-            </a>
-            <a href={waHref}
-              className="flex items-center justify-center gap-2 border border-[#D4E2F4] text-[#6B82A8] py-3 text-xs font-medium tracking-widest uppercase hover:border-[#1565C0] hover:text-[#1565C0] transition-colors">
-              Book a Fitting Consultation
-            </a>
+            {/* Desktop: editorial stack */}
+            <div className="hidden gap-3 lg:grid lg:grid-cols-2">
+              {(images.length ? images : [{ id: 'ph', url: null }]).map((im, i) => (
+                <Img key={im.id} src={im.url} alt={`${product.name}${i ? ` — view ${i + 1}` : ''}`} priority={i === 0} label={product.name}
+                  className={i === 0 || images.length === 2 ? 'col-span-2 aspect-[4/5]' : 'aspect-[3/4]'} />
+              ))}
+            </div>
+          </div>
 
-            {/* Category tag */}
-            {product.category?.name && (
-              <div className="flex flex-wrap gap-2 mt-8 pt-8 border-t border-[#D4E2F4]">
-                <Link to={`/collections?category=${product.category.id}`}
-                  className="text-xs border border-[#D4E2F4] text-[#6B82A8] px-3 py-1 hover:border-[#1565C0] hover:text-[#1565C0] transition-colors bg-[#F5F8FF]">
-                  {product.category.name}
-                </Link>
+          {/* ── Info ── */}
+          <div className="lg:col-span-5">
+            <div className="wrap py-8 lg:sticky lg:top-[calc(var(--hdr)+1.5rem)] lg:px-0 lg:py-0">
+              {product.category?.name && (
+                <Link to={`/collections?category=${product.category.id}`} className="eyebrow text-peacock hover:underline">{product.category.name}</Link>
+              )}
+              <h1 className="display mt-3 text-[2.6rem] leading-[1.02] text-ink sm:text-5xl">{product.name}</h1>
+              {product.collection?.name && <p className="mt-3 text-sm text-stone">{product.collection.name} Collection</p>}
+
+              <p className="mt-6 flex items-baseline gap-3 border-y border-hair py-5">
+                {price ? <span className="display text-3xl text-ink">{price}</span> : <span className="display text-2xl italic text-ink">Price on request</span>}
+                {product.occasion && <span className="ml-auto text-[0.68rem] uppercase tracking-[0.18em] text-stone">{product.occasion.replace('-', ' ')}</span>}
+              </p>
+
+              {sizes.length > 0 && (
+                <div className="mt-7">
+                  <div className="mb-3 flex items-center justify-between">
+                    <p className="eyebrow text-ink">Size {size && <span className="ml-2 normal-case tracking-normal text-stone">— {size}</span>}</p>
+                    <span className="text-xs text-stone">Made to your measurements</span>
+                  </div>
+                  <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Size">
+                    {sizes.map(sz => (
+                      <button key={sz} type="button" role="radio" aria-checked={size === sz} onClick={() => setSize(size === sz ? '' : sz)}
+                        className={`min-h-[2.75rem] min-w-[3.25rem] border px-3 text-sm transition-colors duration-300 ${size === sz ? 'border-ink bg-ink text-ivory' : 'border-hair bg-white text-ink hover:border-ink'}`}>
+                        {sz}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <div className="mt-8 hidden space-y-3 lg:block">
+                <a href={waHref} target="_blank" rel="noopener noreferrer" className="btn-ink w-full"><WaIcon size={16} className="text-[#25D366]" /> {waLabel}</a>
+                <a href={telHref} className="btn-line w-full"><Phone size={14} /> {s('product_call_button')} · {phoneDisplay}</a>
               </div>
-            )}
+              <a href={fittingHref} target="_blank" rel="noopener noreferrer" className="link-lux mt-6 text-peacock">{s('product_fitting_button')} <ArrowRight size={14} /></a>
+
+              {s('product_price_note') && (
+                <p className="mt-7 border-l-2 border-gold bg-ivory-deep px-5 py-4 text-[0.85rem] leading-relaxed text-stone">{s('product_price_note')}</p>
+              )}
+
+              {details.length > 0 && (
+                <div className="mt-8 border-t border-hair">
+                  {details.map(([label, value], i) => (
+                    <details key={label} open={i === 0} className="group border-b border-hair">
+                      <summary className="flex cursor-pointer list-none items-center justify-between py-5 text-[0.72rem] font-medium uppercase tracking-[0.2em] text-ink [&::-webkit-details-marker]:hidden">
+                        {label}
+                        <ChevronDown size={16} strokeWidth={1.4} className="transition-transform duration-300 group-open:rotate-180" />
+                      </summary>
+                      <p className="whitespace-pre-line pb-6 text-[0.95rem] leading-relaxed text-stone">{value}</p>
+                    </details>
+                  ))}
+                </div>
+              )}
+
+              {perks.length > 0 && (
+                <ul className="mt-8 grid grid-cols-3 gap-2 text-center">
+                  {perks.map((perk, i) => {
+                    const Icon = PERKS[i];
+                    return (
+                      <li key={perk} className="flex flex-col items-center gap-2 bg-ivory-deep px-2 py-4">
+                        <Icon size={18} strokeWidth={1.3} className="text-gold" />
+                        <span className="text-[0.66rem] uppercase leading-snug tracking-[0.12em] text-ink/75">{perk}</span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </div>
           </div>
         </div>
+      </div>
+
+      {/* ── Related ── */}
+      {related.length > 0 && (
+        <section className="mt-16 border-t border-hair bg-white py-16 sm:py-24 lg:mt-24">
+          <div className="wrap">
+            <div className="reveal mb-10 flex items-end justify-between gap-4">
+              <h2 className="display text-4xl text-ink sm:text-5xl">{s('product_related_title')}</h2>
+              {product.category && <Link to={`/collections?category=${product.category.id}`} className="link-lux shrink-0 text-peacock">View all <ArrowRight size={14} /></Link>}
+            </div>
+            <div className="grid grid-cols-2 gap-x-4 gap-y-12 sm:gap-x-6 lg:grid-cols-4 lg:gap-x-8">
+              {related.map((p, i) => <ProductCard key={p.id} product={p} index={i} />)}
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* ── Mobile sticky enquiry bar ── */}
+      <div className="pb-safe fixed inset-x-0 bottom-0 z-40 border-t border-hair bg-ivory/95 backdrop-blur-md lg:hidden">
+        <div className="flex gap-2 p-3">
+          <a href={telHref} aria-label={`Call ${phoneDisplay}`} className="flex h-[3.25rem] w-[3.25rem] shrink-0 items-center justify-center border border-ink/25 text-ink">
+            <Phone size={18} strokeWidth={1.4} />
+          </a>
+          <a href={waHref} target="_blank" rel="noopener noreferrer" className="btn-ink flex-1 px-4">
+            <WaIcon size={16} className="text-[#25D366]" /> {waLabel}
+          </a>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function ProductSkeleton() {
+  return (
+    <div className="lg:wrap lg:grid lg:grid-cols-12 lg:gap-14 lg:pt-[calc(var(--hdr)+4rem)]" aria-busy="true">
+      <div className="aspect-[4/5] animate-pulse bg-sand lg:col-span-7" />
+      <div className="wrap space-y-4 py-8 lg:col-span-5 lg:px-0 lg:py-0">
+        <div className="h-3 w-24 animate-pulse bg-sand" />
+        <div className="h-12 w-3/4 animate-pulse bg-sand" />
+        <div className="h-16 w-full animate-pulse bg-sand" />
+        <div className="h-12 w-full animate-pulse bg-sand" />
       </div>
     </div>
   );

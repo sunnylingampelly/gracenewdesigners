@@ -1,339 +1,370 @@
-import { useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { productsApi, siteSettingsApi } from '../../api/client';
-import { Phone } from 'lucide-react';
+import { Phone, ArrowRight, ArrowUpRight, MapPin, Clock, Quote } from 'lucide-react';
+import { productsApi } from '../../api/client';
+import { useSite, useStoreCategories, splitList, parseRows, storageUrl } from '../../lib/site';
+import { Img, WaIcon, SectionHead, ProductCard, ProductCardSkeleton, AccentTitle, useReveal } from '../../components/store/ui';
 
-const WA_SVG = (
-  <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
-    <path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/>
-  </svg>
-);
+const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII'];
 
 export default function Home() {
-  const { data: featured } = useQuery({
-    queryKey: ['public-products-featured'],
-    queryFn:  () => productsApi.publicList({ per_page: 8 }).then(r => r.data.data),
+  const site = useSite();
+  const { data: categories = [] } = useStoreCategories();
+
+  const { data: products, isLoading: productsLoading } = useQuery({
+    queryKey: ['public-products-home'],
+    queryFn: () => productsApi.publicList({ per_page: 16 }).then(r => r.data.data ?? []),
+    staleTime: 30_000,
   });
 
-  const { data: gallery } = useQuery({
-    queryKey: ['public-products-gallery'],
-    queryFn:  () => productsApi.publicList({ per_page: 12 }).then(r => r.data.data),
-  });
-
-  const { data: settingsMap = {} } = useQuery({
-    queryKey: ['public-settings'],
-    queryFn:  () => siteSettingsApi.publicGet().then(r => r.data ?? {}),
-    staleTime: 60000,
-  });
-
-  const s = key => settingsMap[key] ?? '';
-
-  const wa    = s('contact_whatsapp')      || '918181816202';
-  const phone = s('contact_phone')         || '918181816202';
-  const phoneDsp = s('contact_phone_display') || '+91 81818 16202';
-  const waLink = text => `https://wa.me/${wa}?text=${encodeURIComponent(text)}`;
-  const telHref = `tel:+${phone}`;
-
-  const categories = s('categories_strip')
-    ? s('categories_strip').split(',').map(x => x.trim()).filter(Boolean)
-    : ['Indian Wear', 'Sherwanis', 'Western Suits', 'Wedding', 'Festive', 'Made to Measure'];
-
-  // IntersectionObserver for scroll animations
-  const pageRef = useRef(null);
-  useEffect(() => {
-    const els = document.querySelectorAll('.fade-in');
-    if (!els.length) return;
-    const obs = new IntersectionObserver(entries => {
-      entries.forEach(e => {
-        if (e.isIntersecting) { e.target.classList.add('visible'); obs.unobserve(e.target); }
-      });
-    }, { threshold: 0.1 });
-    els.forEach(el => obs.observe(el));
-    return () => obs.disconnect();
-  }, [rawSettings, featured, gallery]);
+  const ref = useReveal([site.isSuccess, products?.length, categories.length]);
 
   return (
-    <>
-      <style>{`
-        .fade-in { opacity: 0; transform: translateY(24px); transition: opacity 0.65s ease, transform 0.65s ease; }
-        .fade-in.visible { opacity: 1; transform: translateY(0); }
-        .fade-in-delay-1 { transition-delay: 0.1s; }
-        .fade-in-delay-2 { transition-delay: 0.2s; }
-        .fade-in-delay-3 { transition-delay: 0.3s; }
-        .scrollbar-none { scrollbar-width: none; -ms-overflow-style: none; }
-        .scrollbar-none::-webkit-scrollbar { display: none; }
-        .product-card-img { transition: transform 0.55s cubic-bezier(0.25,0.46,0.45,0.94); }
-        .product-card:hover .product-card-img { transform: scale(1.06); }
-        .product-card { transition: box-shadow 0.3s ease; }
-        .product-card:hover { box-shadow: 0 8px 32px rgba(21,101,192,0.1); }
-      `}</style>
+    <div ref={ref}>
+      <Hero site={site} />
+      <Highlights site={site} />
+      <Categories site={site} categories={categories} />
+      <Featured site={site} products={products} loading={productsLoading} />
+      <Craft site={site} />
+      <Occasions site={site} />
+      <Gallery site={site} products={products} />
+      <Testimonials site={site} />
+      <CtaBanner site={site} />
+      <Visit site={site} />
+    </div>
+  );
+}
 
-      {/* ── Hero ── */}
-      <section className="relative min-h-[80vh] md:h-screen flex items-center overflow-hidden pt-16 md:pt-[73px]">
-        {s('hero_image') ? (
-          <img
-            src={`/storage/${s('hero_image')}`}
-            alt="Hero"
-            className="absolute inset-0 w-full h-full object-cover"
-          />
-        ) : (
-          <div className="absolute inset-0 bg-gradient-to-br from-[#F5F8FF] via-white to-[#EEF4FF]">
-            <div className="absolute top-20 right-0 w-[500px] h-[500px] rounded-full bg-[#29ABE2]/8 blur-[120px]" />
-            <div className="absolute bottom-0 left-1/4 w-80 h-80 rounded-full bg-[#1565C0]/6 blur-[100px]" />
-          </div>
-        )}
-        {s('hero_image') && <div className="absolute inset-0 bg-[#0A1628]/55" />}
+/* ───────────────────────── Hero ───────────────────────── */
+function Hero({ site }) {
+  const { s, img, telHref } = site;
+  const desktop = img('hero_image');
+  const mobile = img('hero_image_mobile') || desktop;
+  const hasImage = Boolean(desktop || mobile);
 
-        <div className="relative z-10 max-w-6xl mx-auto px-6 py-16 md:py-24 grid md:grid-cols-2 gap-12 items-center w-full">
-          <div>
-            <p className={`text-xs tracking-widest uppercase mb-4 font-medium ${s('hero_image') ? 'text-[#29ABE2]' : 'text-[#1565C0]'}`}>
-              {s('hero_badge') || 'Designer Menswear · Made to Measure'}
-            </p>
-            <h1 className={`font-display text-5xl md:text-7xl font-bold leading-[1.05] mb-6 ${s('hero_image') ? 'text-white' : 'text-[#0A1628]'}`}>
-              {s('hero_title') || 'Dressed for'}<br/>
-              <em className={`not-italic ${s('hero_image') ? 'text-[#29ABE2]' : 'text-[#1565C0]'}`}>
-                {s('hero_title_accent') || 'every occasion'}
-              </em>
-            </h1>
-            <p className={`max-w-sm leading-relaxed mb-8 text-base ${s('hero_image') ? 'text-white/80' : 'text-[#6B82A8]'}`}>
-              {s('hero_subtitle') || 'Bespoke suits, sherwanis and occasion wear — crafted to your measurements and personality.'}
-            </p>
-            <div className="flex gap-4 flex-wrap">
-              <Link to="/collections"
-                className="bg-gradient-to-r from-[#1565C0] to-[#29ABE2] text-white px-7 py-3.5 text-xs font-semibold tracking-widest uppercase hover:from-[#1976D2] hover:to-[#4FC3F7] transition-all shadow-md hover:shadow-lg">
-                {s('hero_cta') || 'View Collections'}
-              </Link>
-              <a href={telHref}
-                className={`flex items-center gap-2 border px-5 py-3.5 text-xs tracking-widest uppercase transition-colors shadow-sm
-                  ${s('hero_image')
-                    ? 'border-white/40 bg-white/10 text-white hover:bg-white/20'
-                    : 'border-[#D4E2F4] bg-white text-[#1565C0] hover:border-[#1565C0]'}`}>
-                <Phone size={13} /> {s('hero_cta_secondary') || 'Call Us'}
-              </a>
-            </div>
-          </div>
-          <div className="hidden md:flex flex-col justify-end items-end">
-            <div className="text-right">
-              <p className={`text-xs tracking-widest uppercase mb-2 ${s('hero_image') ? 'text-[#29ABE2]/70' : 'text-[#29ABE2]'}`}>Current Season</p>
-              <p className={`font-display text-3xl font-light italic leading-tight ${s('hero_image') ? 'text-white/20' : 'text-[#0A1628]/25'}`}>
-                Wedding &amp;<br/>Occasion Wear
-              </p>
-            </div>
+  return (
+    <section className="relative isolate flex min-h-[100svh] items-end overflow-hidden bg-night text-ivory" aria-label="Introduction">
+      {hasImage ? (
+        <>
+          <picture className="absolute inset-0 -z-10">
+            {mobile && <source media="(max-width: 767px)" srcSet={mobile} />}
+            <img src={desktop || mobile} alt="" fetchpriority="high" className="h-full w-full animate-ken-burns object-cover" />
+          </picture>
+          <div className="absolute inset-0 -z-10 bg-gradient-to-t from-night via-night/45 to-night/10" />
+          <div className="absolute inset-0 -z-10 bg-gradient-to-r from-night/70 via-night/20 to-transparent" />
+        </>
+      ) : (
+        <div className="absolute inset-0 -z-10" aria-hidden="true">
+          <div className="absolute -right-40 -top-40 h-[42rem] w-[42rem] rounded-full bg-peacock/30 blur-[140px]" />
+          <div className="absolute -bottom-52 -left-40 h-[36rem] w-[36rem] rounded-full bg-peacock-plume/15 blur-[140px]" />
+          <img src={site.logo} alt="" className="absolute right-[-6%] top-1/2 hidden h-[78%] -translate-y-1/2 opacity-[0.07] md:block" />
+        </div>
+      )}
+
+      <div className="wrap relative pb-24 pt-[calc(var(--hdr)+3rem)] sm:pb-28 lg:pb-32">
+        <div className="max-w-3xl">
+          <p className="eyebrow mb-6 flex items-center gap-4 text-gold-soft animate-fade-up">
+            <span className="gold-rule" />{s('hero_badge')}
+          </p>
+          <h1 className="display text-[3.4rem] leading-[0.95] sm:text-7xl lg:text-[6.6rem] animate-fade-up" style={{ animationDelay: '120ms' }}>
+            {s('hero_title')}<br />
+            <em className="italic text-peacock-plume">{s('hero_title_accent')}</em>
+          </h1>
+          <p className="mt-7 max-w-md text-[1rem] leading-relaxed text-ivory/80 sm:text-[1.06rem] animate-fade-up" style={{ animationDelay: '240ms' }}>
+            {s('hero_subtitle')}
+          </p>
+          <div className="mt-10 flex flex-col gap-3 sm:flex-row animate-fade-up" style={{ animationDelay: '360ms' }}>
+            <Link to="/collections" className="btn-ivory">{s('hero_cta')} <ArrowRight size={15} strokeWidth={1.5} /></Link>
+            <a href={telHref} className="btn-ghost"><Phone size={14} strokeWidth={1.5} /> {s('hero_cta_secondary')}</a>
           </div>
         </div>
-      </section>
 
-      {/* ── Category strip ── */}
-      <div className="overflow-x-auto bg-white border-y border-[#D4E2F4] scrollbar-none shadow-sm">
-        <div className="flex min-w-max">
-          {categories.map((c, i) => (
-            <Link key={c} to={`/collections`}
-              className="px-6 py-4 text-xs tracking-widest uppercase text-[#6B82A8] border-r border-[#D4E2F4] hover:text-[#1565C0] hover:bg-[#F5F8FF] transition-colors whitespace-nowrap font-medium">
-              {c}
+        {s('hero_season_text') && (
+          <div className="absolute bottom-24 right-12 hidden text-right lg:block animate-fade-in" style={{ animationDelay: '700ms' }}>
+            <p className="eyebrow mb-2 text-gold-soft">{s('hero_season_label', 'Current Season')}</p>
+            <p className="display max-w-[16rem] text-3xl italic leading-tight text-ivory/70">{s('hero_season_text')}</p>
+          </div>
+        )}
+      </div>
+
+      <div className="absolute bottom-6 left-1/2 hidden h-12 w-px -translate-x-1/2 overflow-hidden bg-ivory/15 sm:block" aria-hidden="true">
+        <span className="block h-full w-full animate-scroll-cue bg-ivory/80" />
+      </div>
+    </section>
+  );
+}
+
+/* ───────────────────────── Highlights strip ───────────────────────── */
+function Highlights({ site }) {
+  const items = splitList(site.s('usp_items'));
+  if (!items.length) return null;
+  const row = [...items, ...items];
+  return (
+    <div className="overflow-hidden border-b border-hair bg-ivory-deep py-5" aria-label="Highlights">
+      <ul className="flex w-max animate-marquee items-center motion-reduce:animate-none lg:w-full lg:animate-none lg:justify-center">
+        {row.map((item, i) => (
+          <li key={i} className={`flex items-center whitespace-nowrap ${i >= items.length ? 'lg:hidden' : ''}`} aria-hidden={i >= items.length}>
+            <span className="px-7 font-display text-[1.15rem] italic text-ink/80 lg:px-9">{item}</span>
+            <span className="h-1.5 w-1.5 rotate-45 bg-gold" />
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/* ───────────────────────── Categories ───────────────────────── */
+function Categories({ site, categories }) {
+  const list = categories.filter(c => c.products_count > 0 || c.image_path);
+  if (!list.length) return null;
+  // Size the desktop grid to the count so there's never a lone tile on a second row.
+  const n = Math.min(list.length, 8);
+  const cols = { 1: 'lg:grid-cols-2', 2: 'lg:grid-cols-2', 3: 'lg:grid-cols-3', 4: 'lg:grid-cols-4', 5: 'lg:grid-cols-5', 6: 'lg:grid-cols-3', 7: 'lg:grid-cols-4', 8: 'lg:grid-cols-4' }[n];
+  return (
+    <section className="py-20 sm:py-28">
+      <div className="wrap">
+        <SectionHead eyebrow={site.s('categories_tagline', 'Explore')} title={site.s('categories_title', 'Shop by Category')}
+          action={<Link to="/collections" className="link-lux reveal text-peacock">All pieces <ArrowRight size={14} /></Link>} />
+      </div>
+      <ul className={`scrollbar-none snap-row px-5 sm:px-8 lg:mx-auto lg:grid lg:max-w-[88rem] lg:gap-6 lg:overflow-visible lg:px-12 ${cols}`}>
+        {list.slice(0, 8).map((c, i) => (
+          <li key={c.id} className="reveal w-[68vw] shrink-0 sm:w-[42vw] lg:w-auto" style={{ transitionDelay: `${(i % 4) * 90}ms` }}>
+            <Link to={`/collections?category=${c.id}`} className="group block">
+              <div className="relative aspect-[3/4] overflow-hidden">
+                <Img src={storageUrl(c.image_path)} alt={c.name} className="absolute inset-0" label={c.name}
+                  imgClassName="transition-transform duration-[1.6s] ease-luxe group-hover:scale-105" />
+                <div className="absolute inset-0 bg-gradient-to-t from-night/70 via-night/0 to-transparent" />
+                <div className="absolute inset-x-0 bottom-0 flex items-end justify-between p-5 text-ivory">
+                  <div>
+                    <h3 className="display text-[1.8rem] leading-none">{c.name}</h3>
+                    {c.products_count > 0 && <p className="mt-2 text-[0.68rem] uppercase tracking-[0.2em] text-ivory/70">{c.products_count} {c.products_count === 1 ? 'piece' : 'pieces'}</p>}
+                  </div>
+                  <span className="flex h-10 w-10 items-center justify-center rounded-full border border-ivory/40 transition-all duration-500 group-hover:border-ivory group-hover:bg-ivory group-hover:text-ink">
+                    <ArrowUpRight size={16} strokeWidth={1.4} />
+                  </span>
+                </div>
+              </div>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/* ───────────────────────── Featured products ───────────────────────── */
+function Featured({ site, products, loading }) {
+  const { s } = site;
+  if (!loading && !products?.length) return null;
+  const items = (products ?? []).slice(0, 8);
+  return (
+    <section className="bg-white py-20 sm:py-28" aria-label={s('featured_title')}>
+      <div className="wrap">
+        <SectionHead eyebrow={s('featured_tagline')} title={s('featured_title')}
+          action={<Link to="/collections" className="link-lux reveal text-peacock">{s('featured_cta').replace(/[→›»]/g, '').trim()} <ArrowRight size={14} /></Link>} />
+        <div className="grid grid-cols-2 gap-x-4 gap-y-12 sm:gap-x-6 lg:grid-cols-4 lg:gap-x-8 lg:gap-y-16">
+          {loading
+            ? [...Array(8)].map((_, i) => <ProductCardSkeleton key={i} />)
+            : items.map((p, i) => <ProductCard key={p.id} product={p} index={i} />)}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/* ───────────────────────── Craft / process ───────────────────────── */
+function Craft({ site }) {
+  const { s, img } = site;
+  const steps = parseRows(s('process_steps'));
+  return (
+    <section id="craft" className="scroll-mt-[var(--hdr)] py-20 sm:py-28">
+      <div className="wrap grid items-center gap-14 lg:grid-cols-12 lg:gap-20">
+        <div className="reveal relative lg:col-span-5">
+          <div className="absolute -bottom-4 -left-4 hidden h-full w-full border border-gold/40 sm:block" aria-hidden="true" />
+          <Img src={img('craft_image')} alt={s('craft_title')} className="aspect-[4/5]" label="Made to your measure" />
+        </div>
+        <div className="lg:col-span-7">
+          <div className="reveal">
+            <p className="eyebrow mb-5 flex items-center gap-3 text-peacock"><span className="gold-rule" />{s('craft_tagline')}</p>
+            <AccentTitle text={s('craft_title')} className="h-section text-ink" />
+            {s('craft_body') && <p className="mt-6 max-w-xl text-[1.02rem] leading-relaxed text-stone">{s('craft_body')}</p>}
+          </div>
+          {steps.length > 0 && (
+            <ol className="mt-10 grid gap-px overflow-hidden border border-hair bg-hair sm:grid-cols-2">
+              {steps.map(([title, desc], i) => (
+                <li key={title + i} className="reveal group bg-ivory p-6 transition-colors duration-500 hover:bg-white sm:p-7" style={{ transitionDelay: `${i * 90}ms` }}>
+                  <span className="display text-[1.05rem] italic text-gold">{ROMAN[i] ?? i + 1}</span>
+                  <h3 className="mt-2 text-[0.95rem] font-medium text-ink">{title}</h3>
+                  {desc && <p className="mt-2 text-sm leading-relaxed text-stone">{desc}</p>}
+                </li>
+              ))}
+            </ol>
+          )}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/* ───────────────────────── Occasions ───────────────────────── */
+function Occasions({ site }) {
+  const { s, img } = site;
+  const cards = [1, 2, 3]
+    .map(n => ({ n, title: s(`occasion_${n}_title`), text: s(`occasion_${n}_text`), filter: s(`occasion_${n}_filter`), image: img(`occasion_${n}_image`) }))
+    .filter(c => c.title);
+  if (!cards.length) return null;
+  return (
+    <section id="occasions" className="scroll-mt-[var(--hdr)] bg-night py-20 text-ivory sm:py-28" aria-label={s('occasions_title')}>
+      <div className="wrap">
+        <SectionHead tone="dark" eyebrow={s('occasions_tagline')} title={s('occasions_title')} />
+      </div>
+      <ul className="scrollbar-none snap-row px-5 sm:px-8 lg:mx-auto lg:grid lg:max-w-[88rem] lg:grid-cols-3 lg:gap-6 lg:overflow-visible lg:px-12">
+        {cards.map((c, i) => (
+          <li key={c.n} className="reveal w-[80vw] shrink-0 sm:w-[46vw] lg:w-auto" style={{ transitionDelay: `${i * 110}ms` }}>
+            <Link to={c.filter ? `/collections?occasion=${encodeURIComponent(c.filter)}` : '/collections'} className="group relative block aspect-[3/4] overflow-hidden bg-ink-soft lg:aspect-[4/5]">
+              {c.image ? (
+                <Img src={c.image} alt={c.title} className="absolute inset-0" imgClassName="transition-transform duration-[1.8s] ease-luxe group-hover:scale-105" />
+              ) : (
+                <div className="absolute inset-0 bg-gradient-to-br from-peacock-deep/60 via-ink-soft to-night" aria-hidden="true" />
+              )}
+              <div className="absolute inset-0 bg-gradient-to-t from-night via-night/40 to-transparent" />
+              <div className="absolute inset-x-0 bottom-0 p-6 sm:p-8">
+                <span className="display text-lg italic text-gold-soft">0{i + 1}</span>
+                <h3 className="display mt-1 text-[2.1rem] leading-[1.05] sm:text-[2.4rem]">{c.title}</h3>
+                {c.text && <p className="mt-3 max-w-xs text-sm leading-relaxed text-ivory/70">{c.text}</p>}
+                <span className="link-lux mt-6 text-ivory">Explore <ArrowRight size={14} /></span>
+              </div>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/* ───────────────────────── Gallery (product imagery) ───────────────────────── */
+function Gallery({ site, products }) {
+  const { s } = site;
+  const shots = (products ?? []).flatMap(p => (p.images?.length ? p.images : p.primary_image ? [p.primary_image] : []).map(im => ({ p, path: im.path }))).slice(0, 9);
+  if (shots.length < 3) return null;
+  const spans = ['row-span-2', '', '', 'row-span-2', '', '', '', 'row-span-2', ''];
+  return (
+    <section id="gallery" className="scroll-mt-[var(--hdr)] bg-white py-20 sm:py-28">
+      <div className="wrap">
+        <SectionHead eyebrow={s('gallery_tagline')} title={s('gallery_title')}
+          action={<Link to="/collections" className="link-lux reveal text-peacock">{s('gallery_cta').replace(/[→›»]/g, '').trim()} <ArrowRight size={14} /></Link>} />
+        <div className="grid grid-flow-row-dense auto-rows-[9.5rem] grid-cols-2 gap-2 sm:auto-rows-[13rem] sm:gap-3 lg:grid-cols-4 lg:auto-rows-[15rem]">
+          {shots.map(({ p, path }, i) => (
+            <Link key={path + i} to={`/products/${p.slug || p.id}`} className={`reveal group relative overflow-hidden ${spans[i] ?? ''}`} style={{ transitionDelay: `${(i % 4) * 70}ms` }}>
+              <Img src={storageUrl(path)} alt={p.name} className="absolute inset-0" imgClassName="transition-transform duration-[1.4s] ease-luxe group-hover:scale-105" />
+              <div className="absolute inset-0 flex items-end bg-gradient-to-t from-night/70 via-transparent to-transparent p-4 opacity-0 transition-opacity duration-500 group-hover:opacity-100">
+                <p className="display text-lg text-ivory">{p.name}</p>
+              </div>
             </Link>
           ))}
         </div>
       </div>
-
-      {/* ── Featured products ── */}
-      <section className="py-16 md:py-24 bg-white">
-        <div className="max-w-6xl mx-auto px-6">
-          <div className="flex items-end justify-between mb-12 fade-in">
-            <div>
-              <p className="text-xs tracking-widest uppercase text-[#1565C0] mb-3 font-semibold">
-                {s('featured_tagline') || 'Curated for him'}
-              </p>
-              <h2 className="font-display text-4xl md:text-5xl font-bold text-[#0A1628] leading-tight">
-                {s('featured_title') || 'The '}<em className="text-[#1565C0] not-italic">{s('featured_title') ? '' : 'Collection'}</em>
-              </h2>
-            </div>
-            <Link to="/collections" className="text-xs tracking-widest uppercase text-[#1565C0] hover:text-[#0A1628] transition-colors font-medium">
-              {s('featured_cta') || 'View all →'}
-            </Link>
-          </div>
-
-          <div className="grid grid-cols-2 md:grid-cols-4 border border-[#D4E2F4] divide-x divide-y divide-[#D4E2F4]">
-            {featured?.map((p, i) => <ProductCard key={p.id} product={p} wa={wa} index={i} />)}
-            {(!featured || featured.length === 0) && [...Array(8)].map((_, i) => (
-              <div key={i} className="bg-white p-4">
-                <div className="aspect-[3/4] bg-[#EEF4FF] mb-3 animate-pulse" />
-                <div className="h-2 bg-[#EEF4FF] w-1/2 mb-2 animate-pulse" />
-                <div className="h-3 bg-[#EEF4FF] w-3/4 animate-pulse" />
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* ── Gallery ── */}
-      <section id="gallery" className="py-16 md:py-24 bg-[#F5F8FF]">
-        <div className="max-w-6xl mx-auto px-6">
-          <div className="flex items-end justify-between mb-12 fade-in">
-            <div>
-              <p className="text-xs tracking-widest uppercase text-[#1565C0] mb-3 font-semibold">
-                {s('gallery_tagline') || 'Our work'}
-              </p>
-              <h2 className="font-display text-4xl md:text-5xl font-bold text-[#0A1628]">
-                {s('gallery_title') || 'Gallery'}
-              </h2>
-            </div>
-            <Link to="/collections" className="text-xs tracking-widest uppercase text-[#1565C0] hover:text-[#0A1628] transition-colors font-medium">
-              {s('gallery_cta') || 'Browse all →'}
-            </Link>
-          </div>
-
-          <div className="columns-2 md:columns-3 lg:columns-4 gap-2 space-y-2">
-            {gallery?.filter(p => p.primary_image?.path).map((p, idx) => (
-              <div key={p.id} className="break-inside-avoid relative group overflow-hidden shadow-sm fade-in">
-                <Link to={`/product/${p.id}`}>
-                  <img
-                    src={`/storage/${p.primary_image.path}`}
-                    alt={p.name}
-                    className={`w-full object-cover block transition-transform duration-500 group-hover:scale-105 ${
-                      idx % 5 === 0 ? 'aspect-[3/4]' : idx % 5 === 2 ? 'aspect-square' : 'aspect-[3/4]'
-                    }`}
-                  />
-                  <div className="absolute inset-0 bg-gradient-to-t from-[#0A1628]/65 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity flex items-end p-3">
-                    <p className="text-xs text-white font-display leading-tight">{p.name}</p>
-                  </div>
-                </Link>
-              </div>
-            ))}
-            {(!gallery || gallery.filter(p => p.primary_image?.path).length === 0) && [...Array(8)].map((_, i) => (
-              <div key={i} className={`break-inside-avoid bg-[#EEF4FF] animate-pulse ${i % 3 === 0 ? 'aspect-[3/4]' : 'aspect-square'}`} />
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* ── Craft / Process ── */}
-      <section id="craft" className="bg-white py-16 md:py-24 border-y border-[#D4E2F4]">
-        <div className="max-w-6xl mx-auto px-6">
-          <div className="grid md:grid-cols-2 gap-16 items-center">
-            <div className="hidden md:block fade-in">
-              {s('craft_image') ? (
-                <img src={`/storage/${s('craft_image')}`} alt="Our craft"
-                  className="w-full aspect-[4/5] object-cover border border-[#D4E2F4]" />
-              ) : (
-                <div className="aspect-[4/5] bg-gradient-to-br from-[#EEF4FF] to-[#F5F8FF] flex items-end p-8 relative overflow-hidden border border-[#D4E2F4]">
-                  <div className="absolute top-0 right-0 w-48 h-48 rounded-full bg-[#29ABE2]/10 blur-[60px]" />
-                  <p className="font-display text-5xl font-light italic text-[#0A1628]/12 leading-tight">
-                    Made to<br/>your measure
-                  </p>
-                </div>
-              )}
-            </div>
-            <div className="fade-in fade-in-delay-1">
-              <p className="text-xs tracking-widest uppercase text-[#1565C0] mb-6 font-semibold">
-                {s('craft_tagline') || 'Our Process'}
-              </p>
-              <h2 className="font-display text-4xl md:text-5xl font-bold text-[#0A1628] mb-6 leading-tight">
-                {s('craft_title') || 'Every garment made for you'}
-              </h2>
-              <p className="text-[#6B82A8] leading-relaxed mb-8 max-w-prose text-base">
-                {s('craft_body') || "We don't sell off the rack. Every piece is custom-fitted to your body and tailored to your occasion."}
-              </p>
-              <div className="divide-y divide-[#D4E2F4]">
-                {[
-                  ['I',   'Consultation',       'We understand your occasion, style preference, fabric and timeline.'],
-                  ['II',  'Measurements',       'Precise measurements taken at our studio for a fit that is entirely yours.'],
-                  ['III', 'Craft',              'Skilled artisans handcraft each piece with selected fabrics and embellishments.'],
-                  ['IV',  'Fitting & Delivery', 'Trial fittings ensure the garment sits perfectly before you collect it.'],
-                ].map(([n, title, desc]) => (
-                  <div key={n} className="py-5 flex gap-5 group">
-                    <span className="font-display text-sm text-[#1565C0] min-w-[28px] pt-0.5 font-bold">{n}</span>
-                    <div>
-                      <p className="text-sm font-semibold text-[#0A1628] mb-1 group-hover:text-[#1565C0] transition-colors">{title}</p>
-                      <p className="text-sm text-[#6B82A8]">{desc}</p>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* ── Shop by Occasion ── */}
-      <section className="py-16 md:py-24 bg-[#F5F8FF]">
-        <div className="max-w-6xl mx-auto px-6">
-          <p className="text-xs tracking-widest uppercase text-[#1565C0] mb-3 font-semibold fade-in">Dress for the moment</p>
-          <h2 className="font-display text-4xl md:text-5xl font-bold text-[#0A1628] mb-10 fade-in fade-in-delay-1">
-            Shop by <em className="text-[#1565C0] not-italic">Occasion</em>
-          </h2>
-          <div className="grid md:grid-cols-3 border border-[#D4E2F4] divide-x divide-y divide-[#D4E2F4]">
-            {[
-              ['W', 'Wedding & Baraat',    'Sherwanis, achkans and groom ensembles for the baraat to the reception.',  'a custom wedding outfit for the groom'],
-              ['F', 'Formal & Corporate',  'Power suits and three-piece ensembles for meetings, galas and black-tie.', 'a formal suit or three-piece'],
-              ['S', 'Festive & Sangeet',   'Kurta sets and Indo-western looks for mehendi, sangeet and Diwali.',       'festive Indian menswear'],
-            ].map(([letter, title, desc, query]) => (
-              <a key={letter} href={waLink(`Hello, I'm looking for ${query}. Please guide me.`)}
-                className="bg-white p-10 flex flex-col gap-4 hover:bg-[#F5F8FF] transition-all group cursor-pointer fade-in">
-                <div className="w-11 h-11 border border-[#D4E2F4] bg-[#EEF4FF] flex items-center justify-center font-display text-[#1565C0] italic text-lg font-bold group-hover:bg-[#1565C0] group-hover:text-white group-hover:border-[#1565C0] transition-all">
-                  {letter}
-                </div>
-                <h3 className="font-display text-xl font-bold text-[#0A1628] group-hover:text-[#1565C0] transition-colors">{title}</h3>
-                <p className="text-sm text-[#6B82A8] leading-relaxed">{desc}</p>
-                <span className="text-xs tracking-widest uppercase text-[#1565C0] flex items-center gap-2 mt-auto font-medium group-hover:gap-3 transition-all">Enquire now →</span>
-              </a>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* ── CTA Banner ── */}
-      <section className="bg-[#0A1628] py-16 md:py-24 text-center px-6">
-        <div className="max-w-2xl mx-auto fade-in">
-          <p className="text-xs tracking-widest uppercase text-[#29ABE2] mb-4 font-semibold">Personal service, always</p>
-          <h2 className="font-display text-4xl md:text-5xl font-bold text-white mb-6 leading-tight">
-            {s('cta_title') || 'Ready for your perfect fit?'}
-          </h2>
-          <p className="text-white/60 max-w-md mx-auto mb-10 text-base leading-relaxed">
-            {s('cta_body') || 'Send us a message on WhatsApp or call us directly. Tell us your occasion and style — we respond within hours.'}
-          </p>
-          <div className="flex justify-center gap-4 flex-wrap">
-            <a href={waLink("Hello Grace New Designers! I'd like to discuss a custom outfit.")}
-              className="inline-flex items-center gap-3 bg-[#25D366] text-black px-8 py-4 text-xs font-bold tracking-widest uppercase hover:bg-[#1dc856] transition-colors shadow-lg shadow-[#25D366]/20">
-              {WA_SVG} {s('cta_wa_button') || 'Chat on WhatsApp'}
-            </a>
-            <a href={telHref}
-              className="inline-flex items-center gap-2 border border-white/20 text-white px-8 py-4 text-xs tracking-widest uppercase hover:border-white/50 hover:bg-white/5 transition-colors font-medium">
-              <Phone size={15} /> {s('cta_phone_button') || phoneDsp}
-            </a>
-          </div>
-          <p className="text-white/30 text-xs mt-6">{s('cta_footnote') || 'Mon–Sat, 10am–7pm · Hyderabad'}</p>
-        </div>
-      </section>
-    </>
+    </section>
   );
 }
 
-function ProductCard({ product, wa, index }) {
-  const img    = product.primary_image?.path;
-  const waText = encodeURIComponent(`Hello, I'd like to enquire about the ${product.name} (${product.variants?.[0]?.sku ?? product.id})`);
-  const waHref = `https://wa.me/${wa || '918181816202'}?text=${waText}`;
-
+/* ───────────────────────── Testimonials ───────────────────────── */
+function Testimonials({ site }) {
+  const { s } = site;
+  const rows = parseRows(s('testimonials'));
+  if (!rows.length) return null;
   return (
-    <div className="bg-white flex flex-col product-card group fade-in" style={{ transitionDelay: `${(index % 4) * 0.08}s` }}>
-      <div className="aspect-[3/4] relative overflow-hidden bg-[#F5F8FF]">
-        {img ? (
-          <img src={`/storage/${img}`} alt={product.name}
-            className="w-full h-full object-cover product-card-img" />
-        ) : (
-          <div className="w-full h-full bg-gradient-to-br from-[#EEF4FF] to-[#F5F8FF]" />
-        )}
-        <div className="absolute inset-0 flex items-end justify-center p-4 opacity-0 group-hover:opacity-100 transition-opacity bg-gradient-to-t from-[#0A1628]/55 to-transparent">
-          <a href={waHref} className="w-full bg-gradient-to-r from-[#1565C0] to-[#29ABE2] text-white text-xs font-semibold tracking-widest uppercase py-3 text-center hover:from-[#1976D2] hover:to-[#4FC3F7] transition-all">
-            Ask for Price
+    <section className="py-20 sm:py-28" aria-label={s('testimonials_title')}>
+      <div className="wrap">
+        <SectionHead align="center" eyebrow={s('testimonials_tagline', 'Kind words')} title={s('testimonials_title', 'From our clients')} />
+      </div>
+      <ul className="scrollbar-none snap-row px-5 sm:px-8 lg:mx-auto lg:grid lg:max-w-[88rem] lg:grid-cols-3 lg:gap-8 lg:overflow-visible lg:px-12">
+        {rows.slice(0, 6).map(([quote, name, occasion], i) => (
+          <li key={i} className="reveal w-[84vw] shrink-0 sm:w-[60vw] lg:w-auto" style={{ transitionDelay: `${(i % 3) * 100}ms` }}>
+            <figure className="flex h-full flex-col border border-hair bg-white p-8 sm:p-10">
+              <Quote size={26} strokeWidth={1} className="text-gold" />
+              <blockquote className="display mt-5 flex-1 text-[1.45rem] italic leading-snug text-ink">{quote}</blockquote>
+              {name && (
+                <figcaption className="mt-8 border-t border-hair pt-5 text-[0.7rem] uppercase tracking-[0.2em] text-stone">
+                  <span className="text-ink">{name}</span>{occasion && <> · {occasion}</>}
+                </figcaption>
+              )}
+            </figure>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/* ───────────────────────── CTA banner ───────────────────────── */
+function CtaBanner({ site }) {
+  const { s, img, waLink, telHref, phoneDisplay, brand } = site;
+  const bg = img('cta_image');
+  return (
+    <section className="relative isolate overflow-hidden bg-ink py-24 text-center text-ivory sm:py-32">
+      {bg ? (
+        <>
+          <img src={bg} alt="" loading="lazy" className="absolute inset-0 -z-10 h-full w-full object-cover" />
+          <div className="absolute inset-0 -z-10 bg-night/75" />
+        </>
+      ) : (
+        <div className="absolute inset-0 -z-10" aria-hidden="true">
+          <div className="absolute left-1/2 top-0 h-[30rem] w-[30rem] -translate-x-1/2 -translate-y-1/2 rounded-full bg-peacock/35 blur-[120px]" />
+        </div>
+      )}
+      <div className="wrap reveal max-w-3xl">
+        <p className="eyebrow mb-5 flex items-center justify-center gap-3 text-gold-soft"><span className="gold-rule" />{s('cta_tagline', 'Personal service, always')}<span className="gold-rule" /></p>
+        <AccentTitle text={s('cta_title')} className="display text-[2.6rem] leading-[1.05] sm:text-6xl" accentClass="text-peacock-plume" />
+        {s('cta_body') && <p className="mx-auto mt-6 max-w-lg text-[1.02rem] leading-relaxed text-ivory/70">{s('cta_body')}</p>}
+        <div className="mt-10 flex flex-col justify-center gap-3 sm:flex-row">
+          <a href={waLink(`Hello ${brand}! I'd like to discuss a custom outfit.`)} target="_blank" rel="noopener noreferrer" className="btn-ivory">
+            <WaIcon size={16} className="text-[#1DA851]" /> {s('cta_wa_button')}
           </a>
+          <a href={telHref} className="btn-ghost"><Phone size={14} /> {s('cta_phone_button', phoneDisplay)}</a>
+        </div>
+        {s('cta_footnote') && <p className="mt-7 text-xs tracking-[0.08em] text-ivory/40">{s('cta_footnote')}</p>}
+      </div>
+    </section>
+  );
+}
+
+/* ───────────────────────── Visit the studio ───────────────────────── */
+function Visit({ site }) {
+  const { s, img, telHref, phoneDisplay, waLink, logo } = site;
+  const address = s('contact_address');
+  const mapUrl = s('store_map_url') || (address ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}` : '');
+  return (
+    <section id="visit" className="scroll-mt-[var(--hdr)] bg-ivory-deep">
+      <div className="grid lg:grid-cols-2">
+        <div className="relative min-h-[22rem] lg:min-h-[36rem]">
+          {img('visit_image') ? (
+            <Img src={img('visit_image')} alt={s('visit_title', 'Our studio')} className="absolute inset-0" />
+          ) : (
+            <div className="absolute inset-0 flex items-center justify-center overflow-hidden bg-night" aria-hidden="true">
+              <div className="absolute h-[28rem] w-[28rem] rounded-full bg-peacock/30 blur-[110px]" />
+              <img src={logo} alt="" className="relative h-44 w-auto opacity-90 sm:h-56" />
+            </div>
+          )}
+        </div>
+        <div className="reveal flex items-center px-5 py-16 sm:px-12 lg:px-20 lg:py-24">
+          <div className="max-w-md">
+            <p className="eyebrow mb-5 flex items-center gap-3 text-peacock"><span className="gold-rule" />{s('visit_tagline', 'Visit the studio')}</p>
+            <AccentTitle text={s('visit_title', 'Come in for a fitting')} className="h-section text-ink" as="h2" />
+            <ul className="mt-9 space-y-5 text-[0.95rem] text-ink/80">
+              {address && <li className="flex gap-4"><MapPin size={18} strokeWidth={1.3} className="mt-0.5 shrink-0 text-gold" /><span className="leading-relaxed">{address}</span></li>}
+              {s('store_hours') && <li className="flex gap-4"><Clock size={18} strokeWidth={1.3} className="mt-0.5 shrink-0 text-gold" />{s('store_hours')}</li>}
+              <li className="flex gap-4"><Phone size={18} strokeWidth={1.3} className="mt-0.5 shrink-0 text-gold" /><a href={telHref} className="hover:text-peacock">{phoneDisplay}</a></li>
+            </ul>
+            <div className="mt-10 flex flex-col gap-3 sm:flex-row">
+              {mapUrl && <a href={mapUrl} target="_blank" rel="noopener noreferrer" className="btn-ink">Get directions <ArrowUpRight size={15} /></a>}
+              <a href={waLink(`Hello! I'd like to book a fitting appointment.`)} target="_blank" rel="noopener noreferrer" className="btn-line">
+                <WaIcon size={15} className="text-[#1DA851]" /> Book a visit
+              </a>
+            </div>
+          </div>
         </div>
       </div>
-      <div className="p-4 border-t border-[#D4E2F4]">
-        <p className="text-xs tracking-widest uppercase text-[#1565C0] mb-1 font-medium">{product.category?.name}</p>
-        <p className="font-display text-base text-[#0A1628] leading-tight font-semibold">{product.name}</p>
-        {product.fabric && <p className="text-xs text-[#6B82A8] mt-1">{product.fabric}</p>}
-      </div>
-    </div>
+    </section>
   );
 }

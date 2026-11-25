@@ -1,7 +1,7 @@
 import { useState, useMemo, useRef } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { siteSettingsApi } from '../../api/client';
-import { Building, Phone, Image, Home, Package, Layout, Search, Settings, Upload, X, Check, AlertCircle } from 'lucide-react';
+import { Building, Phone, Image, Home, Package, Layout, Search, Settings, Upload, X, Check, AlertCircle, Shirt } from 'lucide-react';
 
 const GROUPS = [
   { key: 'branding',    label: 'Branding',       icon: Building },
@@ -9,6 +9,7 @@ const GROUPS = [
   { key: 'hero',        label: 'Hero Section',    icon: Image    },
   { key: 'home',        label: 'Homepage',        icon: Home     },
   { key: 'collections', label: 'Collections',     icon: Package  },
+  { key: 'product',     label: 'Product Page',    icon: Shirt    },
   { key: 'footer',      label: 'Footer',          icon: Layout   },
   { key: 'seo',         label: 'SEO & Meta',      icon: Search   },
   { key: 'general',     label: 'General',         icon: Settings },
@@ -220,7 +221,7 @@ export default function SiteContent() {
 
                   {s.type === 'textarea' && (
                     <textarea
-                      rows={3}
+                      rows={/one per line/i.test(s.label) ? 6 : 3}
                       value={val(s.key)}
                       onChange={e => setDraft(s.key, e.target.value)}
                       className="w-full border border-[#D4E2F4] rounded-lg px-3 py-2 text-sm text-[#0A1628] focus:outline-none focus:ring-2 focus:ring-[#29ABE2] focus:border-transparent bg-[#F5F8FF] resize-y"

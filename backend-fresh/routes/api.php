@@ -18,6 +18,7 @@ Route::prefix('public')->group(function () {
     Route::get('products',           [ProductController::class, 'publicIndex']);
     Route::get('products/{product}', [ProductController::class, 'publicShow']);
     Route::get('categories',         [\App\Http\Controllers\Api\CategoryController::class, 'index']);
+    Route::get('storefront-categories', [\App\Http\Controllers\Api\CategoryController::class, 'storefrontIndex']);
     Route::get('collections',        [\App\Http\Controllers\Api\CollectionController::class, 'index']);
     Route::get('whatsapp-number',    fn() => response()->json(['number' => config('app.whatsapp_number', env('WHATSAPP_NUMBER'))]));
     Route::get('site-settings',      [\App\Http\Controllers\Api\SiteSettingController::class, 'publicIndex']);

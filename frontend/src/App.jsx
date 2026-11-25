@@ -1,5 +1,5 @@
-import { useEffect } from 'react';
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { Suspense, lazy, useEffect } from 'react';
+import { BrowserRouter, Routes, Route, Navigate, useParams } from 'react-router-dom';
 import { useAuthStore } from './store/authStore';
 
 // Public pages
@@ -7,22 +7,31 @@ import PublicLayout  from './components/layout/PublicLayout';
 import Home          from './pages/public/Home';
 import Collections  from './pages/public/Collections';
 import ProductDetail from './pages/public/ProductDetail';
+import NotFound      from './pages/public/NotFound';
 
-// Admin pages
-import AdminLayout  from './components/layout/AdminLayout';
-import LoginPage    from './pages/admin/Login';
-import Dashboard    from './pages/admin/Dashboard';
-import Products     from './pages/admin/Products';
-import Purchases    from './pages/admin/Purchases';
-import Sales        from './pages/admin/Sales';
-import NewSale      from './pages/admin/NewSale';
-import CRM          from './pages/admin/CRM';
-import Reports      from './pages/admin/Reports';
-import AuditLog     from './pages/admin/AuditLog';
-import Users        from './pages/admin/Users';
-import Categories   from './pages/admin/Categories';
-import SiteContent  from './pages/admin/SiteContent';
-import SaleDetail   from './pages/admin/SaleDetail';
+// Old links used /product/:id (singular) — keep them working.
+function LegacyProductRedirect() {
+  const { id } = useParams();
+  return <Navigate to={`/products/${id}`} replace />;
+}
+
+// Admin pages — loaded on demand so shoppers never download the admin bundle
+const AdminLayout = lazy(() => import('./components/layout/AdminLayout'));
+const LoginPage = lazy(() => import('./pages/admin/Login'));
+const Dashboard = lazy(() => import('./pages/admin/Dashboard'));
+const Products = lazy(() => import('./pages/admin/Products'));
+const Purchases = lazy(() => import('./pages/admin/Purchases'));
+const Sales = lazy(() => import('./pages/admin/Sales'));
+const NewSale = lazy(() => import('./pages/admin/NewSale'));
+const CRM = lazy(() => import('./pages/admin/CRM'));
+const Reports = lazy(() => import('./pages/admin/Reports'));
+const AuditLog = lazy(() => import('./pages/admin/AuditLog'));
+const Users = lazy(() => import('./pages/admin/Users'));
+const Categories = lazy(() => import('./pages/admin/Categories'));
+const SiteContent = lazy(() => import('./pages/admin/SiteContent'));
+const SaleDetail = lazy(() => import('./pages/admin/SaleDetail'));
+
+const AdminFallback = () => <div className="min-h-screen flex items-center justify-center text-gray-500">Loading…</div>;
 
 function RequireAuth({ children }) {
   const { user, loading } = useAuthStore();
@@ -43,12 +52,15 @@ export default function App() {
 
   return (
     <BrowserRouter>
+      <Suspense fallback={<AdminFallback />}>
       <Routes>
         {/* ── PUBLIC ── */}
         <Route element={<PublicLayout />}>
           <Route index              element={<Home />} />
           <Route path="collections" element={<Collections />} />
           <Route path="products/:slug" element={<ProductDetail />} />
+          <Route path="product/:id"    element={<LegacyProductRedirect />} />
+          <Route path="*"              element={<NotFound />} />
         </Route>
 
         {/* ── ADMIN ── */}
@@ -68,6 +80,7 @@ export default function App() {
           <Route path="site-content" element={<RequirePermission module="site_content"><SiteContent /></RequirePermission>} />
         </Route>
       </Routes>
+      </Suspense>
     </BrowserRouter>
   );
 }

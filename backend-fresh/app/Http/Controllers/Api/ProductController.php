@@ -25,26 +25,51 @@ class ProductController extends Controller
     public function publicIndex(Request $request)
     {
         $q = Product::with(['category', 'collection', 'images', 'primaryImage'])
+            ->withMin(['variants as min_price' => fn($v) => $v->where('is_active', true)], 'selling_price')
             ->published()
             ->when($request->category_id, fn($q, $v) => $q->where('category_id', $v))
             ->when($request->collection_id, fn($q, $v) => $q->where('collection_id', $v))
             ->when($request->occasion, fn($q, $v) => $q->where('occasion', $v))
+            ->when($request->type, fn($q, $v) => $q->whereHas('category', fn($c) => $c->where('type', $v)))
+            ->when($request->exclude, fn($q, $v) => $q->where('id', '!=', $v))
+            ->when(trim((string) $request->search), function ($q, $v) {
+                $q->where(fn($w) => $w->where('name', 'like', "%$v%")
+                    ->orWhere('fabric', 'like', "%$v%")
+                    ->orWhere('occasion', 'like', "%$v%")
+                    ->orWhereHas('category', fn($c) => $c->where('name', 'like', "%$v%")));
+            })
             ->latest();
 
-        return response()->json($q->paginate($request->per_page ?? 12));
+        $page = $q->paginate(min((int) ($request->per_page ?? 12), 48));
+        // Prices are public only when the admin ticks "Show price on website".
+        $page->getCollection()->transform(function (Product $p) {
+            if (! $p->show_price) {
+                $p->min_price = null;
+            }
+            return $p;
+        });
+
+        return response()->json($page);
     }
 
-    public function publicShow(Product $product)
+    /** Public product page — accepts the product slug or its numeric id. */
+    public function publicShow(string $product)
     {
-        if ($product->status !== 'published') {
-            abort(404);
-        }
+        $model = Product::published()
+            ->where(fn($q) => $q->where('slug', $product)->when(ctype_digit($product), fn($q) => $q->orWhere('id', (int) $product)))
+            ->firstOrFail();
 
-        $product->load(['category', 'collection', 'images', 'variants' => fn($q) => $q->orderBy('size')]);
+        $model->load([
+            'category', 'collection', 'images',
+            'variants' => fn($q) => $q->where('is_active', true)->orderBy('size'),
+        ]);
 
-        $data = $product->toArray();
+        $data = $model->toArray();
         foreach ($data['variants'] as &$v) {
-            unset($v['cost_price']);
+            unset($v['cost_price'], $v['opening_qty'], $v['qty_damaged'], $v['reorder_threshold'], $v['location']);
+            if (! $model->show_price) {
+                $v['selling_price'] = null;
+            }
         }
 
         return response()->json($data);

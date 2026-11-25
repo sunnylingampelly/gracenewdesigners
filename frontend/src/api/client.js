@@ -54,6 +54,7 @@ export const productsApi = {
 
 export const categoriesApi = {
   list:      params    => client.get('/public/categories', { params }),
+  storefront: ()       => client.get('/public/storefront-categories'),
   adminList: params    => client.get('/categories', { params }),
   create:    data      => client.post('/categories', data, { headers: { 'Content-Type': 'multipart/form-data' } }),
   update:    (id, data) => client.post(`/categories/${id}`, data, { headers: { 'Content-Type': 'multipart/form-data' } }),
