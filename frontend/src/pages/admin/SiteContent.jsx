@@ -38,19 +38,19 @@ function ImageField({ fieldKey, currentValue, draft, onFileChange, onClear }) {
         <img
           src={previewSrc}
           alt="preview"
-          className="w-24 h-24 object-cover rounded-lg border border-[#D4E2F4]"
+          className="w-24 h-24 object-cover rounded-lg border border-hair"
         />
       )}
       {!previewSrc && (
-        <div className="w-24 h-24 rounded-lg border-2 border-dashed border-[#D4E2F4] flex items-center justify-center bg-[#F5F8FF]">
-          <Image size={20} className="text-[#6B82A8]" />
+        <div className="w-24 h-24 rounded-lg border-2 border-dashed border-hair flex items-center justify-center bg-ivory">
+          <Image size={20} className="text-stone" />
         </div>
       )}
       <div className="flex flex-col gap-2">
         <button
           type="button"
           onClick={() => fileRef.current?.click()}
-          className="flex items-center gap-2 px-3 py-1.5 text-xs border border-[#D4E2F4] rounded-lg text-[#1565C0] hover:bg-[#F5F8FF] transition-colors"
+          className="flex items-center gap-2 px-3 py-1.5 text-xs border border-hair rounded-lg text-peacock hover:bg-ivory transition-colors"
         >
           <Upload size={13} /> Upload Image
         </button>
@@ -85,7 +85,7 @@ function BooleanToggle({ value, onChange }) {
       type="button"
       onClick={() => onChange(isOn ? '0' : '1')}
       className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
-        isOn ? 'bg-[#1565C0]' : 'bg-[#D4E2F4]'
+        isOn ? 'bg-ink' : 'bg-hair'
       }`}
     >
       <span
@@ -172,8 +172,8 @@ export default function SiteContent() {
       {/* Header */}
       <div className="flex items-center justify-between flex-wrap gap-3">
         <div>
-          <h1 className="text-xl font-semibold text-[#0A1628]">Site Content</h1>
-          <p className="text-xs text-[#6B82A8] mt-0.5">
+          <h1 className="text-xl font-semibold text-ink">Site Content</h1>
+          <p className="text-xs text-stone mt-0.5">
             Control every piece of text and image shown on your website from here.
           </p>
         </div>
@@ -199,8 +199,8 @@ export default function SiteContent() {
               onClick={() => setActiveGroup(key)}
               className={`flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium whitespace-nowrap transition-colors ${
                 active
-                  ? 'bg-[#1565C0] text-white shadow-sm'
-                  : 'bg-white text-[#6B82A8] border border-[#D4E2F4] hover:bg-[#F5F8FF] hover:text-[#1565C0]'
+                  ? 'bg-ink text-white shadow-sm'
+                  : 'bg-white text-stone border border-hair hover:bg-ivory hover:text-peacock'
               }`}
             >
               <Icon size={13} />
@@ -211,17 +211,17 @@ export default function SiteContent() {
       </div>
 
       {/* Settings Panel */}
-      <div className="bg-white border border-[#D4E2F4] rounded-xl overflow-hidden">
+      <div className="bg-white border border-hair rounded-xl overflow-hidden">
         {isLoading ? (
-          <div className="p-8 text-center text-[#6B82A8] text-sm">Loading settings…</div>
+          <div className="p-8 text-center text-stone text-sm">Loading settings…</div>
         ) : (
           <>
-            <div className="divide-y divide-[#D4E2F4]">
+            <div className="divide-y divide-hair">
               {groupSettings.map(s => (
                 <div key={s.key} className="px-5 py-4">
-                  <label className="block text-xs font-medium text-[#0A1628] mb-1.5">
+                  <label className="block text-xs font-medium text-ink mb-1.5">
                     {s.label}
-                    <span className="ml-2 text-[#6B82A8] font-normal font-mono">{s.key}</span>
+                    <span className="ml-2 text-stone font-normal font-mono">{s.key}</span>
                   </label>
 
                   {s.type === 'text' && (
@@ -229,7 +229,7 @@ export default function SiteContent() {
                       type="text"
                       value={val(s.key)}
                       onChange={e => setDraft(s.key, e.target.value)}
-                      className="w-full border border-[#D4E2F4] rounded-lg px-3 py-2 text-sm text-[#0A1628] focus:outline-none focus:ring-2 focus:ring-[#29ABE2] focus:border-transparent bg-[#F5F8FF]"
+                      className="w-full border border-hair rounded-lg px-3 py-2 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-gold/30 focus:border-gold focus:border-transparent bg-ivory"
                       placeholder={s.label}
                     />
                   )}
@@ -239,7 +239,7 @@ export default function SiteContent() {
                       rows={/one per line/i.test(s.label) ? 6 : 3}
                       value={val(s.key)}
                       onChange={e => setDraft(s.key, e.target.value)}
-                      className="w-full border border-[#D4E2F4] rounded-lg px-3 py-2 text-sm text-[#0A1628] focus:outline-none focus:ring-2 focus:ring-[#29ABE2] focus:border-transparent bg-[#F5F8FF] resize-y"
+                      className="w-full border border-hair rounded-lg px-3 py-2 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-gold/30 focus:border-gold focus:border-transparent bg-ivory resize-y"
                       placeholder={s.label}
                     />
                   )}
@@ -260,7 +260,7 @@ export default function SiteContent() {
                         value={val(s.key)}
                         onChange={v => setDraft(s.key, v)}
                       />
-                      <span className="text-sm text-[#6B82A8]">
+                      <span className="text-sm text-stone">
                         {val(s.key) === '1' ? 'Enabled' : 'Disabled'}
                       </span>
                     </div>
@@ -270,14 +270,14 @@ export default function SiteContent() {
             </div>
 
             {/* Footer */}
-            <div className="px-5 py-3 bg-[#F5F8FF] border-t border-[#D4E2F4] flex items-center justify-between gap-3 flex-wrap">
-              <p className="text-xs text-[#6B82A8]">
+            <div className="px-5 py-3 bg-ivory border-t border-hair flex items-center justify-between gap-3 flex-wrap">
+              <p className="text-xs text-stone">
                 {hasDrafts ? 'You have unsaved changes in this section.' : 'No unsaved changes.'}
               </p>
               <button
                 onClick={() => saveMutation.mutate()}
                 disabled={saveMutation.isPending}
-                className="flex items-center gap-2 px-4 py-2 text-sm font-medium bg-[#1565C0] text-white rounded-lg hover:bg-[#1255A3] disabled:opacity-60 transition-colors"
+                className="flex items-center gap-2 px-4 py-2 text-sm font-medium bg-ink text-white rounded-lg hover:bg-peacock-deep disabled:opacity-60 transition-colors"
               >
                 {saveMutation.isPending ? 'Saving…' : (
                   <><Check size={14} /> Save Changes</>

@@ -121,15 +121,13 @@ export default function Products() {
                   className="aspect-[4/5] bg-gray-100 rounded overflow-hidden flex items-center justify-center text-gray-300 text-xs relative group"
                   title="Manage photos">
                   <Thumb path={p.primary_image?.path} alt={p.name} />
+                  <span className={`badge absolute top-2 left-2 shadow-sm ${STATUS[p.status]}`}>{p.status}</span>
                   <span className="absolute inset-x-0 bottom-0 bg-black/50 text-white text-xs py-1 opacity-0 group-hover:opacity-100 transition-opacity">
                     Manage photos
                   </span>
                 </button>
                 <div className="flex-1 min-w-0">
-                  <div className="flex items-start justify-between gap-2">
-                    <p className="font-medium text-sm leading-tight line-clamp-2">{p.name}</p>
-                    <span className={`badge shrink-0 ${STATUS[p.status]}`}>{p.status}</span>
-                  </div>
+                  <p className="font-display text-lg leading-tight line-clamp-2 text-ink">{p.name}</p>
                   <p className="text-xs text-gray-400 mt-1 truncate">
                     {p.category?.name ?? 'No category'} · {p.variants?.length ?? 0} size{p.variants?.length !== 1 ? 's' : ''}
                   </p>

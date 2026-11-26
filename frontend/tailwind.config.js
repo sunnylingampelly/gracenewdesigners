@@ -4,6 +4,34 @@ export default {
   theme: {
     extend: {
       colors: {
+        // Admin panel: "gray" and "blue" are re-tinted to the storefront's warm ivory/stone and
+        // peacock blue, so every admin screen matches the brand. The storefront itself uses the
+        // named palette below (ink/ivory/peacock/gold), not these.
+        gray: {
+          50:  '#FAF8F4',
+          100: '#F3EFE7',
+          200: '#E6E0D4',
+          300: '#D3CBBC',
+          400: '#A39C90',
+          500: '#7A746B',
+          600: '#5C5850',
+          700: '#3F3D3A',
+          800: '#1F2632',
+          900: '#0B1424',
+          950: '#070D18',
+        },
+        blue: {
+          50:  '#EEF4FB',
+          100: '#DAE7F6',
+          200: '#B5CEEC',
+          300: '#82AEDD',
+          400: '#4C8BCB',
+          500: '#2373C4',
+          600: '#1565C0',
+          700: '#0E4A8F',
+          800: '#0B3B72',
+          900: '#082B54',
+        },
         brand: {
           50:  '#fdf8ef',
           100: '#f8edda',

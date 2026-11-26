@@ -185,11 +185,11 @@ function StaffLeaderboard({ staff }) {
 
 /* ─── payment mode bars ───────────────────────────────────────────── */
 const MODE_COLORS = {
-  cash:   'linear-gradient(90deg,#10b981,#34d399)',
-  upi:    'linear-gradient(90deg,#6366f1,#818cf8)',
-  card:   'linear-gradient(90deg,#3b82f6,#60a5fa)',
-  credit: 'linear-gradient(90deg,#f59e0b,#fbbf24)',
-  cheque: 'linear-gradient(90deg,#8b5cf6,#a78bfa)',
+  cash:   'linear-gradient(90deg,#A07830,#D8C29C)',
+  upi:    'linear-gradient(90deg,#0E4A8F,#2373C4)',
+  card:   'linear-gradient(90deg,#0B1424,#2B3A55)',
+  credit: 'linear-gradient(90deg,#8A3B24,#C0693F)',
+  cheque: 'linear-gradient(90deg,#5C5850,#A39C90)',
 };
 
 function PaymentModes({ modes }) {
@@ -369,7 +369,7 @@ export default function Dashboard() {
           <div className="flex items-start justify-between flex-wrap gap-3">
             <div>
               <h1 className="text-xl font-bold text-gray-900 flex items-center gap-2">
-                <Flame size={20} className="text-orange-500" />
+                <Flame size={20} className="text-gold" />
                 Dashboard
               </h1>
               <p className="text-xs text-gray-400 mt-0.5">{format(new Date(), 'EEEE, d MMMM yyyy')} · IST</p>
@@ -423,19 +423,19 @@ export default function Dashboard() {
           <>
             <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
               <KpiCard label="Total Sales"   rawValue={Number(data.sales)}         prevValue={Number(data.prev_sales)}  isCurrency icon={IndianRupee} delay={0}   pulse
-                gradient="linear-gradient(135deg,#1565C0 0%,#1976D2 60%,#1E88E5 100%)" />
+                gradient="linear-gradient(135deg,#0B1424 0%,#16233A 60%,#24365A 100%)" />
               <KpiCard label="Bills"         rawValue={Number(data.count)}          prevValue={Number(data.prev_count)} icon={ShoppingBag} delay={60}
-                gradient="linear-gradient(135deg,#4f46e5 0%,#6366f1 60%,#818cf8 100%)" />
+                gradient="linear-gradient(135deg,#0E4A8F 0%,#1565C0 70%,#2373C4 100%)" />
               <KpiCard label="Avg Bill"      rawValue={Number(data.avg_bill)}       isCurrency icon={TrendingUp} delay={120}
-                gradient="linear-gradient(135deg,#0891b2 0%,#06b6d4 60%,#22d3ee 100%)" />
+                gradient="linear-gradient(135deg,#0A3550 0%,#11546F 60%,#1C6E8C 100%)" />
               <KpiCard label="Collected"     rawValue={Number(data.collected)}      isCurrency icon={CheckCircle} delay={180}
-                gradient="linear-gradient(135deg,#059669 0%,#10b981 60%,#34d399 100%)" />
+                gradient="linear-gradient(135deg,#7D5E28 0%,#A07830 55%,#B8925A 100%)" />
               <KpiCard label="Outstanding"   rawValue={Number(data.outstanding)}    isCurrency icon={Clock} delay={240}
                 gradient={Number(data.outstanding) > 0
-                  ? "linear-gradient(135deg,#b45309 0%,#d97706 60%,#f59e0b 100%)"
-                  : "linear-gradient(135deg,#4b5563 0%,#6b7280 60%,#9ca3af 100%)"} />
+                  ? "linear-gradient(135deg,#8A3B24 0%,#A9502F 60%,#C0693F 100%)"
+                  : "linear-gradient(135deg,#3F3D3A 0%,#5C5850 60%,#7A746B 100%)"} />
               <KpiCard label="New Customers" rawValue={Number(data.new_customers)}  icon={Users} delay={300}
-                gradient="linear-gradient(135deg,#7c3aed 0%,#8b5cf6 60%,#a78bfa 100%)" />
+                gradient="linear-gradient(135deg,#2C2A27 0%,#4A3B28 60%,#6B5232 100%)" />
             </div>
 
             {/* ── Collection progress bar ── */}
@@ -495,10 +495,10 @@ export default function Dashboard() {
                         <stop offset="95%" stopColor="#1565C0" stopOpacity={0}    />
                       </linearGradient>
                     </defs>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#f0f4f8" vertical={false} />
-                    <XAxis dataKey="label" tick={{ fontSize: 11, fill: '#9ca3af' }} tickLine={false} axisLine={false} />
+                    <CartesianGrid strokeDasharray="3 3" stroke="#EFEAE0" vertical={false} />
+                    <XAxis dataKey="label" tick={{ fontSize: 11, fill: '#A39C90' }} tickLine={false} axisLine={false} />
                     <YAxis tickFormatter={v => v >= 1000 ? (v/1000).toFixed(0)+'k' : v}
-                           tick={{ fontSize: 11, fill: '#9ca3af' }} tickLine={false} axisLine={false} width={48} />
+                           tick={{ fontSize: 11, fill: '#A39C90' }} tickLine={false} axisLine={false} width={48} />
                     <Tooltip content={<CustomTooltip />} />
                     <Area type="monotone" dataKey="sales" stroke="#1565C0" strokeWidth={2.5}
                           fill="url(#salesGrad)" dot={false}
