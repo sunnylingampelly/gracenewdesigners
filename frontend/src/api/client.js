@@ -45,6 +45,7 @@ export const productsApi = {
   remove:       id     => client.delete(`/products/${id}`),
   addVariant:   (pid, d) => client.post(`/products/${pid}/variants`, d),
   updateVariant:(pid, vid, d) => client.put(`/products/${pid}/variants/${vid}`, d),
+  deleteVariant:(pid, vid) => client.delete(`/products/${pid}/variants/${vid}`),
   uploadImage:    (pid, formData) => client.post(`/products/${pid}/images`, formData, {
     headers: { 'Content-Type': 'multipart/form-data' },
   }),
