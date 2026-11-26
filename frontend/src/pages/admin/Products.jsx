@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query';
 import { productsApi, categoriesApi } from '../../api/client';
 import { storageUrl, OCCASIONS } from '../../lib/site';
+import { compressImage } from '../../lib/image';
 import {
   Plus, Edit, Eye, EyeOff, Upload, Trash2, Star, Search, ImageOff,
   ChevronLeft, ChevronRight, CheckCircle2, X, Loader2,
@@ -365,25 +366,6 @@ function ProductForm({ product, initialTab, categories, onClose }) {
 }
 
 /* ───────────────────────────── Photos ───────────────────────────── */
-
-/** Shrink large photos in the browser before upload: faster uploads, faster site, avoids server size limits. */
-async function compressImage(file, maxSide = 1800, quality = 0.85) {
-  if (!file.type.startsWith('image/') || file.type === 'image/gif' || file.type === 'image/svg+xml') return file;
-  try {
-    const bitmap = await createImageBitmap(file);
-    const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
-    if (scale === 1 && file.size < 1.5 * 1024 * 1024) return file;
-    const canvas = document.createElement('canvas');
-    canvas.width = Math.round(bitmap.width * scale);
-    canvas.height = Math.round(bitmap.height * scale);
-    canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-    const blob = await new Promise(res => canvas.toBlob(res, 'image/jpeg', quality));
-    if (!blob || blob.size >= file.size) return file;
-    return new File([blob], file.name.replace(/\.\w+$/, '') + '.jpg', { type: 'image/jpeg' });
-  } catch {
-    return file; // e.g. a format the browser can't decode — let the server decide
-  }
-}
 
 function ImageManager({ productId, onNext }) {
   const qc = useQueryClient();

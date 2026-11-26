@@ -25,9 +25,31 @@ class SiteSettingController extends Controller {
         $settings  = $isNested ? $request->input('settings', []) : $request->except('_method');
         $fileMap   = $isNested ? ($request->file('settings', [])) : $request->allFiles();
 
-        foreach ($settings as $key => $value) {
-            $file = $fileMap[$key] ?? null;
-            if ($file && $file->isValid()) {
+        $settings = (array) $settings;
+        $fileMap  = (array) $fileMap;
+
+        // Reject failed or non-image uploads with a clear message instead of silently dropping them.
+        foreach ($fileMap as $key => $file) {
+            if (! $file->isValid()) {
+                return response()->json([
+                    'message' => "Image upload failed: " . $file->getErrorMessage()
+                        . ' (server limit ' . ini_get('upload_max_filesize') . ')',
+                ], 422);
+            }
+            if (! str_starts_with((string) $file->getMimeType(), 'image/')) {
+                return response()->json(['message' => 'Please upload an image file (JPG, PNG or WebP).'], 422);
+            }
+        }
+
+        // input() never includes uploaded files, so walk the keys of BOTH text values and files —
+        // otherwise a newly chosen image is skipped and the field "vanishes" after saving.
+        $known = SiteSetting::pluck('key')->all();
+        $keys  = array_intersect(array_unique(array_merge(array_keys($settings), array_keys($fileMap))), $known);
+
+        foreach ($keys as $key) {
+            $value = $settings[$key] ?? null;
+            $file  = $fileMap[$key] ?? null;
+            if ($file) {
                 $existing = SiteSetting::where('key', $key)->value('value');
                 if ($existing) Storage::disk('public')->delete($existing);
                 SiteSetting::set($key, $file->store('site', 'public'));

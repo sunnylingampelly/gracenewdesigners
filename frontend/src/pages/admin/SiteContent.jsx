@@ -1,6 +1,8 @@
-import { useState, useMemo, useRef } from 'react';
+import { useState, useMemo, useRef, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { siteSettingsApi } from '../../api/client';
+import { storageUrl } from '../../lib/site';
+import { compressImage } from '../../lib/image';
 import { Building, Phone, Image, Home, Package, Layout, Search, Settings, Upload, X, Check, AlertCircle, Shirt } from 'lucide-react';
 
 const GROUPS = [
@@ -17,13 +19,18 @@ const GROUPS = [
 
 function ImageField({ fieldKey, currentValue, draft, onFileChange, onClear }) {
   const fileRef = useRef();
+  const [blobUrl, setBlobUrl] = useState(null);
+  useEffect(() => {
+    if (!(draft instanceof File)) { setBlobUrl(null); return; }
+    const u = URL.createObjectURL(draft);
+    setBlobUrl(u);
+    return () => URL.revokeObjectURL(u);
+  }, [draft]);
   const previewSrc = draft instanceof File
-    ? URL.createObjectURL(draft)
+    ? blobUrl
     : draft === '' || draft === 'DELETE'
       ? null
-      : currentValue
-        ? `/storage/${currentValue}`
-        : null;
+      : storageUrl(currentValue);
 
   return (
     <div className="flex items-start gap-3 flex-wrap">
@@ -56,12 +63,15 @@ function ImageField({ fieldKey, currentValue, draft, onFileChange, onClear }) {
             <X size={13} /> Remove
           </button>
         )}
+        {draft instanceof File && (
+          <span className="text-xs text-amber-700">New image selected — click <b>Save Changes</b> below.</span>
+        )}
         <input
           ref={fileRef}
           type="file"
           accept="image/*"
           className="hidden"
-          onChange={e => { if (e.target.files[0]) onFileChange(e.target.files[0]); }}
+          onChange={async e => { const f = e.target.files[0]; e.target.value = ''; if (f) onFileChange(await compressImage(f)); }}
         />
       </div>
     </div>
@@ -91,6 +101,7 @@ export default function SiteContent() {
   const [activeGroup, setActiveGroup] = useState('branding');
   const [drafts, setDrafts] = useState({});
   const [toast, setToast] = useState(null); // 'success' | 'error'
+  const [errorText, setErrorText] = useState('');
   const qc = useQueryClient();
 
   const { data: settings = [], isLoading } = useQuery({
@@ -135,6 +146,7 @@ export default function SiteContent() {
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['site-settings'] });
+      qc.invalidateQueries({ queryKey: ['public-settings'] });
       // Clear only drafts for this group
       setDrafts(prev => {
         const next = { ...prev };
@@ -144,9 +156,12 @@ export default function SiteContent() {
       setToast('success');
       setTimeout(() => setToast(null), 2500);
     },
-    onError: () => {
+    onError: err => {
+      setErrorText(err.response?.status === 413
+        ? 'Image is too large for the server upload limit.'
+        : err.response?.data?.message ?? 'Save failed — try again');
       setToast('error');
-      setTimeout(() => setToast(null), 3000);
+      setTimeout(() => setToast(null), 6000);
     },
   });
 
@@ -169,7 +184,7 @@ export default function SiteContent() {
         )}
         {toast === 'error' && (
           <div className="flex items-center gap-2 text-sm text-red-700 bg-red-50 border border-red-200 px-3 py-1.5 rounded-lg">
-            <AlertCircle size={14} /> Save failed — try again
+            <AlertCircle size={14} /> {errorText}
           </div>
         )}
       </div>
