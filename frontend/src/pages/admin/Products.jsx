@@ -214,7 +214,7 @@ function ProductForm({ product, initialTab, categories, onClose }) {
     description: product?.description ?? '',
     fabric:      product?.fabric ?? '',
     occasion:    product?.occasion ?? '',
-    status:      product?.status ?? 'draft',
+    status:      product?.status ?? 'published',
     show_price:  !!product?.show_price,
   });
 
@@ -275,6 +275,15 @@ function ProductForm({ product, initialTab, categories, onClose }) {
             );
           })}
         </div>
+
+        {savedId && form.status !== 'published' && (
+          <div className="mx-6 mt-4 flex items-center justify-between gap-3 text-sm text-amber-800 bg-amber-50 rounded px-3 py-2">
+            <span>This product is <b>{form.status}</b> — it is <b>not visible</b> on the website.</span>
+            <button type="button" disabled={mutation.isPending}
+              onClick={() => { setForm(p => ({ ...p, status: 'published' })); mutation.mutate({ ...form, status: 'published' }); }}
+              className="btn-primary py-1 px-3 text-xs shrink-0">Publish now</button>
+          </div>
+        )}
 
         {notice && (
           <div className="mx-6 mt-4 flex items-center gap-2 text-sm text-green-700 bg-green-50 rounded px-3 py-2">
