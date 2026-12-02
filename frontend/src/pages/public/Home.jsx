@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Phone, ArrowRight, ArrowUpRight, MapPin, Clock, Quote } from 'lucide-react';
 import { productsApi } from '../../api/client';
 import { useSite, useStoreCategories, splitList, parseRows, storageUrl } from '../../lib/site';
+import HeroCarousel from '../../components/store/HeroCarousel';
 import { Img, WaIcon, SectionHead, ProductCard, ProductCardSkeleton, AccentTitle, useReveal } from '../../components/store/ui';
 
 const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII'];
@@ -21,7 +22,7 @@ export default function Home() {
 
   return (
     <div ref={ref}>
-      <Hero site={site} />
+      <HeroCarousel site={site} />
       <Highlights site={site} />
       <Categories site={site} categories={categories} />
       <Featured site={site} products={products} loading={productsLoading} />
@@ -32,65 +33,6 @@ export default function Home() {
       <CtaBanner site={site} />
       <Visit site={site} />
     </div>
-  );
-}
-
-/* ───────────────────────── Hero ───────────────────────── */
-function Hero({ site }) {
-  const { s, img, telHref } = site;
-  const desktop = img('hero_image');
-  const mobile = img('hero_image_mobile') || desktop;
-  const hasImage = Boolean(desktop || mobile);
-
-  return (
-    <section className="relative isolate flex min-h-[100svh] items-end overflow-hidden bg-night text-ivory" aria-label="Introduction">
-      {hasImage ? (
-        <>
-          <picture className="absolute inset-0 -z-10">
-            {mobile && <source media="(max-width: 767px)" srcSet={mobile} />}
-            <img src={desktop || mobile} alt="" fetchpriority="high" className="h-full w-full animate-ken-burns object-cover" />
-          </picture>
-          <div className="absolute inset-0 -z-10 bg-gradient-to-t from-night via-night/45 to-night/10" />
-          <div className="absolute inset-0 -z-10 bg-gradient-to-r from-night/70 via-night/20 to-transparent" />
-        </>
-      ) : (
-        <div className="absolute inset-0 -z-10" aria-hidden="true">
-          <div className="absolute -right-40 -top-40 h-[42rem] w-[42rem] rounded-full bg-peacock/30 blur-[140px]" />
-          <div className="absolute -bottom-52 -left-40 h-[36rem] w-[36rem] rounded-full bg-peacock-plume/15 blur-[140px]" />
-          <img src={site.logo} alt="" className="absolute right-[-6%] top-1/2 hidden h-[78%] -translate-y-1/2 opacity-[0.07] md:block" />
-        </div>
-      )}
-
-      <div className="wrap relative pb-24 pt-[calc(var(--hdr)+3rem)] sm:pb-28 lg:pb-32">
-        <div className="max-w-3xl">
-          <p className="eyebrow mb-6 flex items-center gap-4 text-gold-soft animate-fade-up">
-            <span className="gold-rule" />{s('hero_badge')}
-          </p>
-          <h1 className="display text-[3.4rem] leading-[0.95] sm:text-7xl lg:text-[6.6rem] animate-fade-up" style={{ animationDelay: '120ms' }}>
-            {s('hero_title')}<br />
-            <em className="italic text-peacock-plume">{s('hero_title_accent')}</em>
-          </h1>
-          <p className="mt-7 max-w-md text-[1rem] leading-relaxed text-ivory/80 sm:text-[1.06rem] animate-fade-up" style={{ animationDelay: '240ms' }}>
-            {s('hero_subtitle')}
-          </p>
-          <div className="mt-10 flex flex-col gap-3 sm:flex-row animate-fade-up" style={{ animationDelay: '360ms' }}>
-            <Link to="/collections" className="btn-ivory">{s('hero_cta')} <ArrowRight size={15} strokeWidth={1.5} /></Link>
-            <a href={telHref} className="btn-ghost"><Phone size={14} strokeWidth={1.5} /> {s('hero_cta_secondary')}</a>
-          </div>
-        </div>
-
-        {s('hero_season_text') && (
-          <div className="absolute bottom-24 right-12 hidden text-right lg:block animate-fade-in" style={{ animationDelay: '700ms' }}>
-            <p className="eyebrow mb-2 text-gold-soft">{s('hero_season_label', 'Current Season')}</p>
-            <p className="display max-w-[16rem] text-3xl italic leading-tight text-ivory/70">{s('hero_season_text')}</p>
-          </div>
-        )}
-      </div>
-
-      <div className="absolute bottom-6 left-1/2 hidden h-12 w-px -translate-x-1/2 overflow-hidden bg-ivory/15 sm:block" aria-hidden="true">
-        <span className="block h-full w-full animate-scroll-cue bg-ivory/80" />
-      </div>
-    </section>
   );
 }
 

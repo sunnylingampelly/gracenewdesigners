@@ -3,6 +3,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { siteSettingsApi } from '../../api/client';
 import { storageUrl } from '../../lib/site';
 import { compressImage } from '../../lib/image';
+import HeroSlidesManager from '../../components/admin/HeroSlidesManager';
 import { Building, Phone, Image, Home, Package, Layout, Search, Settings, Upload, X, Check, AlertCircle, Shirt } from 'lucide-react';
 
 const GROUPS = [
@@ -209,6 +210,16 @@ export default function SiteContent() {
           );
         })}
       </div>
+
+      {activeGroup === 'hero' && (
+        <>
+          <HeroSlidesManager />
+          <p className="text-xs text-stone pt-2">
+            <b className="text-ink">Single hero &amp; slider settings</b> — the fields below are shown only when there are no slides,
+            except the corner text and slide speed, which apply to the slideshow too.
+          </p>
+        </>
+      )}
 
       {/* Settings Panel */}
       <div className="bg-white border border-hair rounded-xl overflow-hidden">

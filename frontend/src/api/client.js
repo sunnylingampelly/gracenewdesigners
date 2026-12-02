@@ -68,6 +68,16 @@ export const siteSettingsApi = {
   update:    data   => client.post('/site-settings', data, { headers: { 'Content-Type': 'multipart/form-data' } }),
 };
 
+const multipart = { headers: { 'Content-Type': 'multipart/form-data' } };
+export const heroSlidesApi = {
+  publicList: ()        => client.get('/public/hero-slides'),
+  list:       ()        => client.get('/hero-slides'),
+  create:     data      => client.post('/hero-slides', data, multipart),
+  update:     (id, data) => client.post(`/hero-slides/${id}`, data, multipart),
+  remove:     id        => client.delete(`/hero-slides/${id}`),
+  reorder:    ids       => client.post('/hero-slides-reorder', { ids }),
+};
+
 export const collectionsApi = {
   list: params => client.get('/public/collections', { params }),
 };

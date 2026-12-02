@@ -22,6 +22,7 @@ Route::prefix('public')->group(function () {
     Route::get('collections',        [\App\Http\Controllers\Api\CollectionController::class, 'index']);
     Route::get('whatsapp-number',    fn() => response()->json(['number' => config('app.whatsapp_number', env('WHATSAPP_NUMBER'))]));
     Route::get('site-settings',      [\App\Http\Controllers\Api\SiteSettingController::class, 'publicIndex']);
+    Route::get('hero-slides',        [\App\Http\Controllers\Api\HeroSlideController::class, 'publicIndex']);
 });
 
 // ── AUTH ────────────────────────────────────────────────────────────────────
@@ -104,4 +105,11 @@ Route::middleware('auth:sanctum')->group(function () {
     // ── SITE SETTINGS ────────────────────────────────────────────────────────
     Route::get('site-settings',  [\App\Http\Controllers\Api\SiteSettingController::class, 'index']);
     Route::post('site-settings', [\App\Http\Controllers\Api\SiteSettingController::class, 'update']);
+
+    // ── HERO SLIDES ──────────────────────────────────────────────────────────
+    Route::get('hero-slides',                 [\App\Http\Controllers\Api\HeroSlideController::class, 'index']);
+    Route::post('hero-slides',                [\App\Http\Controllers\Api\HeroSlideController::class, 'store']);
+    Route::post('hero-slides-reorder',        [\App\Http\Controllers\Api\HeroSlideController::class, 'reorder']);
+    Route::post('hero-slides/{heroSlide}',    [\App\Http\Controllers\Api\HeroSlideController::class, 'update']);
+    Route::delete('hero-slides/{heroSlide}',  [\App\Http\Controllers\Api\HeroSlideController::class, 'destroy']);
 });
