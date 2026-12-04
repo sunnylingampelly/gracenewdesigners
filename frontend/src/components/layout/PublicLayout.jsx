@@ -3,6 +3,7 @@ import { Outlet, Link, NavLink, useLocation } from 'react-router-dom';
 import { Home, LayoutGrid, Phone, MapPin, Menu, X, Instagram, Facebook, Youtube, ArrowUpRight } from 'lucide-react';
 import { useSite, useStoreCategories, splitList } from '../../lib/site';
 import { WaIcon, ScrollToTop, usePageMeta } from '../store/ui';
+import ChatWidget from '../store/ChatWidget';
 
 const NAV = [
   { label: 'Shop', to: '/collections' },
@@ -57,6 +58,7 @@ export default function PublicLayout() {
   return (
     <div className="store min-h-screen">
       <ScrollToTop />
+      <ChatWidget />
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[80] focus:bg-ink focus:px-4 focus:py-2 focus:text-ivory">Skip to content</a>
 
       {/* ── Header ── */}
