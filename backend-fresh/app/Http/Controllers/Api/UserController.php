@@ -115,4 +115,24 @@ class UserController extends Controller
 
         return response()->json(['message' => 'User deleted.']);
     }
+
+    /** Lost phone: clear a user's authenticator so they set it up again on next login. */
+    public function resetTwoFactor(Request $request, User $user)
+    {
+        if (! $request->user()->hasPermission('users')) {
+            return response()->json(['message' => 'You do not have permission to manage users.'], 403);
+        }
+
+        $user->forceFill([
+            'two_factor_secret'         => null,
+            'two_factor_recovery_codes' => null,
+            'two_factor_confirmed_at'   => null,
+            'two_factor_last_used_step' => null,
+        ])->save();
+        $user->tokens()->delete();
+
+        AuditEvent::log('user', '2fa_reset', $user, null, $request->user());
+
+        return response()->json(['message' => 'Two-factor authentication reset. They will set it up again at their next login.']);
+    }
 }

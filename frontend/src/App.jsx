@@ -29,6 +29,7 @@ const AuditLog = lazy(() => import('./pages/admin/AuditLog'));
 const Users = lazy(() => import('./pages/admin/Users'));
 const Categories = lazy(() => import('./pages/admin/Categories'));
 const SiteContent = lazy(() => import('./pages/admin/SiteContent'));
+const Security = lazy(() => import('./pages/admin/Security'));
 const SaleDetail = lazy(() => import('./pages/admin/SaleDetail'));
 
 const AdminFallback = () => <div className="min-h-screen flex items-center justify-center text-gray-500">Loading…</div>;
@@ -78,6 +79,7 @@ export default function App() {
           <Route path="users"       element={<RequirePermission module="users"><Users /></RequirePermission>} />
           <Route path="categories"   element={<RequirePermission module="categories"><Categories /></RequirePermission>} />
           <Route path="site-content" element={<RequirePermission module="site_content"><SiteContent /></RequirePermission>} />
+          <Route path="security"     element={<Security />} />
         </Route>
       </Routes>
       </Suspense>

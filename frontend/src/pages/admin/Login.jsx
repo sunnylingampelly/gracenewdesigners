@@ -3,13 +3,19 @@ import { useNavigate } from 'react-router-dom';
 import { useAuthStore } from '../../store/authStore';
 import { useSite } from '../../lib/site';
 import { Eye, EyeOff, Loader2 } from 'lucide-react';
+import { authApi } from '../../api/client';
+import { TwoFactorSetup, TwoFactorVerify, RecoveryCodes } from '../../components/admin/TwoFactor';
 
 export default function LoginPage() {
   const [form, setForm] = useState({ email: '', password: '' });
   const [showPw, setShowPw] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
-  const { login } = useAuthStore();
+  // Two-factor step after the password: { two_factor: 'verify' | 'setup', challenge, … }
+  const [challenge, setChallenge] = useState(null);
+  // Completed setup: hold the session until the recovery codes are acknowledged.
+  const [pending, setPending] = useState(null);
+  const { login, signIn } = useAuthStore();
   const navigate = useNavigate();
   const { brand, logo, img, s } = useSite();
   const hero = img('hero_image');
@@ -18,7 +24,8 @@ export default function LoginPage() {
     e.preventDefault();
     setError(''); setLoading(true);
     try {
-      await login(form.email, form.password);
+      const next = await login(form.email, form.password);
+      if (next) { setChallenge(next); return; }
       navigate('/admin');
     } catch (err) {
       setError(err.response?.data?.message || 'Invalid email or password.');
@@ -26,6 +33,33 @@ export default function LoginPage() {
       setLoading(false);
     }
   }
+
+  // An expired challenge (10 min) sends the user back to the password step with the reason.
+  const handle2faError = err => {
+    if (err?.response?.data?.errors?.challenge) {
+      setChallenge(null);
+      setError(err.response.data.errors.challenge[0]);
+      return;
+    }
+    throw err;
+  };
+
+  async function verify(payload) {
+    try {
+      const { data } = await authApi.verifyTwoFactor({ challenge: challenge.challenge, ...payload });
+      signIn(data);
+      navigate('/admin');
+    } catch (err) { handle2faError(err); }
+  }
+
+  async function confirmSetup(code) {
+    try {
+      const { data } = await authApi.setupTwoFactor({ challenge: challenge.challenge, code });
+      setPending(data);
+    } catch (err) { handle2faError(err); }
+  }
+
+  const backToPassword = () => { setChallenge(null); setPending(null); setForm(f => ({ ...f, password: '' })); };
 
   return (
     <div className="admin min-h-screen grid lg:grid-cols-[1.1fr_1fr]">
@@ -56,6 +90,13 @@ export default function LoginPage() {
             </div>
           </div>
 
+          {pending ? (
+            <RecoveryCodes codes={pending.recovery_codes} onDone={() => { signIn(pending); navigate('/admin'); }} />
+          ) : challenge?.two_factor === 'setup' ? (
+            <TwoFactorSetup setup={challenge} onSubmit={confirmSetup} onBack={backToPassword} />
+          ) : challenge?.two_factor === 'verify' ? (
+            <TwoFactorVerify onSubmit={verify} onBack={backToPassword} />
+          ) : (
           <form onSubmit={handleSubmit} className="space-y-5">
             {error && (
               <div className="bg-red-50 border border-red-200 text-red-700 text-sm px-4 py-3 rounded-md">{error}</div>
@@ -80,6 +121,7 @@ export default function LoginPage() {
               {loading ? <><Loader2 size={15} className="animate-spin" /> Signing in…</> : 'Sign in'}
             </button>
           </form>
+          )}
 
           <p className="text-center mt-10">
             <a href="/" className="link-lux text-stone hover:text-ink">← Back to website</a>

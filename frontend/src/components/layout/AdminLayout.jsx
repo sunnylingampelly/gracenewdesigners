@@ -6,7 +6,7 @@ import { modificationRequestsApi } from '../../api/client';
 import { useSite } from '../../lib/site';
 import {
   LayoutDashboard, Package, ShoppingCart, Users, FileText, BarChart2, Shield, LogOut,
-  Store, ClipboardList, Menu, X, Globe, ExternalLink,
+  Store, ClipboardList, Menu, X, Globe, ExternalLink, ShieldCheck, AlertTriangle,
 } from 'lucide-react';
 import clsx from 'clsx';
 
@@ -152,6 +152,10 @@ export default function AdminLayout() {
               <p className="text-sm text-ivory truncate">{user?.name}</p>
               <p className="text-[0.68rem] text-ivory/45 truncate">{user?.role_label}</p>
             </div>
+            <Link to="/admin/security" title="Sign-in security" aria-label="Sign-in security" onClick={() => setSidebarOpen(false)}
+              className="p-2 rounded-md text-ivory/45 hover:text-ivory hover:bg-white/10 transition-colors">
+              <ShieldCheck size={15} />
+            </Link>
             <button onClick={handleLogout} title="Sign out"
               className="p-2 rounded-md text-ivory/45 hover:text-ivory hover:bg-white/10 transition-colors">
               <LogOut size={15} />
@@ -186,6 +190,12 @@ export default function AdminLayout() {
         {/* Page content — scrollable */}
         <main className="flex-1 overflow-auto pb-24 md:pb-6">
           <div key={pathname} className="admin-enter max-w-[1400px] mx-auto">
+            {user?.two_factor?.enabled && user.two_factor.recovery_codes_left <= 2 && pathname !== '/admin/security' && (
+              <Link to="/admin/security" className="m-4 md:mx-6 mb-0 flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-800 hover:bg-amber-100">
+                <AlertTriangle size={15} className="shrink-0" />
+                Only {user.two_factor.recovery_codes_left} recovery code{user.two_factor.recovery_codes_left === 1 ? '' : 's'} left for your sign-in — make new ones.
+              </Link>
+            )}
             <Outlet />
           </div>
         </main>

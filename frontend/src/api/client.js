@@ -32,6 +32,9 @@ export const authApi = {
   login:  data => client.post('/auth/login', data),
   logout: ()   => client.post('/auth/logout'),
   me:     ()   => client.get('/auth/me'),
+  verifyTwoFactor:         data => client.post('/auth/two-factor/verify', data),
+  setupTwoFactor:          data => client.post('/auth/two-factor/setup', data),
+  regenerateRecoveryCodes: code => client.post('/auth/two-factor/recovery-codes', { code }),
 };
 
 export const productsApi = {
@@ -146,6 +149,7 @@ export const usersApi = {
   update:  (id, d)  => client.put(`/users/${id}`, d),
   remove:  id       => client.delete(`/users/${id}`),
   toggle:  id       => client.post(`/users/${id}/toggle`),
+  resetTwoFactor: id => client.post(`/users/${id}/reset-two-factor`),
 };
 
 export const rolesApi = {

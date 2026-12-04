@@ -26,12 +26,17 @@ Route::prefix('public')->group(function () {
 });
 
 // ── AUTH ────────────────────────────────────────────────────────────────────
-Route::post('auth/login',  [AuthController::class, 'login']);
+Route::middleware('throttle:10,1')->group(function () {
+    Route::post('auth/login',                [AuthController::class, 'login']);
+    Route::post('auth/two-factor/verify',    [AuthController::class, 'verifyTwoFactor']);
+    Route::post('auth/two-factor/setup',     [AuthController::class, 'setupTwoFactor']);
+});
 
 Route::middleware('auth:sanctum')->group(function () {
 
     Route::post('auth/logout', [AuthController::class, 'logout']);
     Route::get('auth/me',      [AuthController::class, 'me']);
+    Route::post('auth/two-factor/recovery-codes', [AuthController::class, 'regenerateRecoveryCodes']);
 
     // ── CATALOGUE ───────────────────────────────────────────────────────────
     Route::apiResource('products',   ProductController::class);
@@ -95,6 +100,7 @@ Route::middleware('auth:sanctum')->group(function () {
     // ── USER MANAGEMENT ──────────────────────────────────────────────────────
     Route::apiResource('users', UserController::class);
     Route::post('users/{user}/toggle', [UserController::class, 'toggle']);
+    Route::post('users/{user}/reset-two-factor', [UserController::class, 'resetTwoFactor']);
     Route::apiResource('roles', \App\Http\Controllers\Api\RoleController::class);
 
     // ── DAY CLOSE ────────────────────────────────────────────────────────────

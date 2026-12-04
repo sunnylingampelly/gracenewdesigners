@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { usersApi, rolesApi } from '../../api/client';
-import { Plus, Trash2, ToggleLeft, ToggleRight, Shield, ChevronDown, ChevronUp, Pencil } from 'lucide-react';
+import { Plus, Trash2, ToggleLeft, ToggleRight, Shield, ChevronDown, ChevronUp, Pencil, ShieldOff } from 'lucide-react';
 import { format } from 'date-fns';
 
 const MODULES = [
@@ -38,6 +38,20 @@ export default function Users() {
     onSuccess:  ()  => qc.invalidateQueries({ queryKey: ['users'] }),
   });
 
+  const reset2faMutation = useMutation({
+    mutationFn: id => usersApi.resetTwoFactor(id),
+    onSuccess:  res => { qc.invalidateQueries({ queryKey: ['users'] }); window.alert(res.data?.message ?? 'Authenticator reset.'); },
+    onError:    err => window.alert(err.response?.data?.message ?? 'Could not reset the authenticator.'),
+  });
+
+  function confirmReset2fa(u) {
+    if (window.confirm(`Reset the authenticator app for "${u.name}"?
+
+Use this if they lost or changed their phone. They will be signed out and asked to scan a new QR code at their next login.`)) {
+      reset2faMutation.mutate(u.id);
+    }
+  }
+
   function confirmRemove(u) {
     if (window.confirm(`Delete user "${u.name}"? This cannot be undone.`)) {
       removeMutation.mutate(u.id);
@@ -70,7 +84,7 @@ export default function Users() {
           <table className="w-full text-sm min-w-[600px]">
             <thead className="bg-gray-50 border-b border-gray-200">
               <tr className="text-left">
-                {['Name', 'Email', 'Role', 'Status', 'Last Login', ''].map(h => (
+                {['Name', 'Email', 'Role', 'Status', '2-Step', 'Last Login', ''].map(h => (
                   <th key={h} className="px-4 py-3 text-xs font-medium text-gray-500 uppercase tracking-wide">{h}</th>
                 ))}
               </tr>
@@ -88,6 +102,12 @@ export default function Users() {
                       {u.is_active ? 'Active' : 'Inactive'}
                     </span>
                   </td>
+                  <td className="px-4 py-3">
+                    <span className={`badge ${u.two_factor_enabled ? 'bg-green-100 text-green-700' : 'bg-amber-50 text-amber-700'}`}
+                      title={u.two_factor_enabled ? 'Authenticator app set up' : 'Will be asked to set up the authenticator app at next login'}>
+                      {u.two_factor_enabled ? 'On' : 'Pending'}
+                    </span>
+                  </td>
                   <td className="px-4 py-3 text-gray-400 text-xs">
                     {u.last_login_at ? format(new Date(u.last_login_at), 'd MMM yy HH:mm') : 'Never'}
                   </td>
@@ -97,6 +117,12 @@ export default function Users() {
                         className="text-gray-400 hover:text-blue-500 transition-colors">
                         <Pencil size={14} />
                       </button>
+                      {u.two_factor_enabled && (
+                        <button onClick={() => confirmReset2fa(u)} title="Reset authenticator app (lost phone)"
+                          className="text-gray-400 hover:text-amber-600 transition-colors">
+                          <ShieldOff size={15} />
+                        </button>
+                      )}
                       <button onClick={() => toggleMutation.mutate(u.id)}
                         title={u.is_active ? 'Deactivate' : 'Activate'}
                         className="text-gray-400 hover:text-blue-500 transition-colors">
@@ -113,7 +139,7 @@ export default function Users() {
                 </tr>
               ))}
               {users.length === 0 && (
-                <tr><td colSpan={6} className="px-4 py-10 text-center text-gray-400 text-sm">No users yet</td></tr>
+                <tr><td colSpan={7} className="px-4 py-10 text-center text-gray-400 text-sm">No users yet</td></tr>
               )}
             </tbody>
           </table>

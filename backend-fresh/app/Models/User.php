@@ -13,13 +13,28 @@ class User extends Authenticatable
 
     protected $fillable = ['role_id', 'name', 'email', 'phone', 'password', 'is_active'];
 
-    protected $hidden = ['password', 'remember_token'];
+    protected $hidden = ['password', 'remember_token', 'two_factor_secret', 'two_factor_recovery_codes', 'two_factor_last_used_step'];
 
     protected $casts = [
-        'email_verified_at' => 'datetime',
-        'last_login_at'     => 'datetime',
-        'is_active'         => 'boolean',
+        'email_verified_at'         => 'datetime',
+        'last_login_at'             => 'datetime',
+        'is_active'                 => 'boolean',
+        'two_factor_secret'         => 'encrypted',
+        'two_factor_recovery_codes' => 'encrypted:array',
+        'two_factor_confirmed_at'   => 'datetime',
     ];
+
+    protected $appends = ['two_factor_enabled'];
+
+    public function getTwoFactorEnabledAttribute(): bool
+    {
+        return $this->hasTwoFactorEnabled();
+    }
+
+    public function hasTwoFactorEnabled(): bool
+    {
+        return $this->two_factor_confirmed_at !== null && ! empty($this->two_factor_secret);
+    }
 
     public function role()
     {

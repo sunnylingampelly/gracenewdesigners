@@ -18,10 +18,20 @@ export const useAuthStore = create((set, get) => ({
     }
   },
 
+  /**
+   * Password step. Returns null when signed in straight away (2FA switched off on the server),
+   * otherwise the two-factor challenge: { two_factor: 'verify' | 'setup', challenge, … }.
+   */
   login: async (email, password) => {
     const { data } = await authApi.login({ email, password });
-    localStorage.setItem('grace_token', data.token);
-    set({ user: data.user, token: data.token });
+    if (data.token) { get().signIn(data); return null; }
+    return data;
+  },
+
+  /** Store the API token from a completed login (password, or password + authenticator code). */
+  signIn: ({ token, user }) => {
+    localStorage.setItem('grace_token', token);
+    set({ user, token });
   },
 
   logout: async () => {

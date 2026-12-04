@@ -114,4 +114,21 @@ return [
 
     'password_timeout' => env('AUTH_PASSWORD_TIMEOUT', 10800),
 
+    /*
+    |--------------------------------------------------------------------------
+    | Two-factor authentication (authenticator app)
+    |--------------------------------------------------------------------------
+    |
+    | When enabled, every staff login needs a 6-digit code from an authenticator
+    | app (Google Authenticator, Microsoft Authenticator, Authy…). Users without
+    | it are walked through setup on their next login. The issuer is the name
+    | shown in the authenticator app.
+    |
+    */
+
+    'two_factor' => [
+        'enabled' => env('TWO_FACTOR_ENABLED', true),
+        'issuer'  => env('TWO_FACTOR_ISSUER', 'Grace New Designers'),
+    ],
+
 ];
