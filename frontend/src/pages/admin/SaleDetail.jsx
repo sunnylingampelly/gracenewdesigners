@@ -181,7 +181,7 @@ export default function SaleDetail() {
                   </td>
                   <td className="px-4 py-3 text-right">{item.quantity}</td>
                   <td className="px-4 py-3 text-right">{fmt(item.unit_price)}</td>
-                  <td className="px-4 py-3 text-right text-gray-500">{item.discount_percent > 0 ? `${item.discount_percent}%` : '—'}</td>
+                  <td className="px-4 py-3 text-right text-gray-500">{Number(item.discount_percent) > 0 ? `${Number(item.discount_percent)}%` : '—'}</td>
                   <td className="px-4 py-3 text-right font-medium">{fmt(item.line_total)}</td>
                 </tr>
               ))}
@@ -191,16 +191,37 @@ export default function SaleDetail() {
 
         {/* Totals */}
         <div className="border-t border-gray-100 px-4 py-3 flex flex-col items-end gap-1 text-sm">
-          <div className="flex gap-16">
-            <span className="text-gray-500">Subtotal</span>
-            <span>{fmt(bill.subtotal)}</span>
-          </div>
-          {bill.discount_amount > 0 && (
-            <div className="flex gap-16">
-              <span className="text-gray-500">Discount</span>
-              <span className="text-red-600">− {fmt(bill.discount_amount)}</span>
-            </div>
-          )}
+          {(() => {
+            const gross    = (bill.line_items ?? []).reduce((s, li) => s + Number(li.unit_price) * Number(li.quantity), 0);
+            const itemDisc = (bill.line_items ?? []).reduce((s, li) => s + Number(li.discount_amount || 0), 0);
+            const billDisc = Number(bill.discount_amount || 0);
+            return (
+              <>
+                <div className="flex gap-16">
+                  <span className="text-gray-500">Items total</span>
+                  <span>{fmt(gross)}</span>
+                </div>
+                {itemDisc > 0 && (
+                  <div className="flex gap-16">
+                    <span className="text-gray-500">Item discounts</span>
+                    <span className="text-red-600">− {fmt(itemDisc)}</span>
+                  </div>
+                )}
+                {billDisc > 0 && (
+                  <div className="flex gap-16">
+                    <span className="text-gray-500">Bill discount{bill.discount_reason ? ` (${bill.discount_reason})` : ''}</span>
+                    <span className="text-red-600">− {fmt(billDisc)}</span>
+                  </div>
+                )}
+                {itemDisc + billDisc > 0 && (
+                  <div className="flex gap-16 text-xs font-medium text-green-700">
+                    <span>Total savings</span>
+                    <span>{fmt(itemDisc + billDisc)}</span>
+                  </div>
+                )}
+              </>
+            );
+          })()}
           {bill.tax_amount > 0 && (
             <div className="flex gap-16">
               <span className="text-gray-500">Tax</span>

@@ -87,6 +87,11 @@ export default function NewSale() {
   const [payMode,    setPayMode]    = useState('cash');
   const [paidAmount, setPaidAmount] = useState('');
 
+  // ── Overall bill discount (applied after item discounts) ──
+  const [discType,   setDiscType]   = useState('amount'); // amount | percent
+  const [discValue,  setDiscValue]  = useState('');
+  const [discReason, setDiscReason] = useState('');
+
   const [error,       setError]       = useState('');
   const [confirming,  setConfirming]  = useState(false);
   const [discarding,  setDiscarding]  = useState(false);
@@ -126,13 +131,19 @@ export default function NewSale() {
     const base = Number(it.quantity) * Number(it.unit_price || 0);
     return base - base * (Number(it.discount_percent || 0) / 100);
   };
-  const subtotal = items.reduce((s, it) => s + calcLine(it), 0);
-  const total    = subtotal;
+  const round2   = n => Math.round(n * 100) / 100;
+  const gross    = items.reduce((s, it) => s + Number(it.quantity) * Number(it.unit_price || 0), 0);   // before any discount
+  const subtotal = items.reduce((s, it) => s + calcLine(it), 0);                                       // after item discounts
+  const itemDisc = round2(gross - subtotal);
+  const discNum  = Number(discValue || 0);
+  const billDisc = round2(Math.min(subtotal, Math.max(0, discType === 'percent' ? subtotal * Math.min(discNum, 100) / 100 : discNum)));
+  const totalDisc = round2(itemDisc + billDisc);
+  const total    = round2(subtotal - billDisc);
   const paid     = Number(paidAmount || 0);
   const balance  = total - paid;
   const itemCount = items.reduce((s, it) => s + Number(it.quantity || 0), 0);
 
-  const dirty = items.length > 0 || phone || custName || email || paidAmount;
+  const dirty = items.length > 0 || phone || custName || email || paidAmount || discValue;
 
   // ── Item helpers ──────────────────────────────────────────
   function addItem() {
@@ -173,6 +184,9 @@ export default function NewSale() {
     if (items.length === 0) return 'Add at least one product.';
     if (items.some(it => Number(it.unit_price) < 0 || Number(it.discount_percent) < 0 || Number(it.discount_percent) > 100))
       return 'Check the prices and discounts — discount must be between 0 and 100%.';
+    if (discNum < 0) return 'Discount cannot be negative.';
+    if (discType === 'percent' && discNum > 100) return 'Discount cannot be more than 100%.';
+    if (discType === 'amount' && discNum > subtotal) return `Discount cannot be more than the bill amount (${fmt(subtotal)}).`;
     if (paid < 0) return 'Amount received cannot be negative.';
     return null;
   }
@@ -201,6 +215,10 @@ export default function NewSale() {
       customer_email: email.trim() || null,
       send_email:     willEmail,
       bill_date:      billDate,
+      discount_amount: billDisc,
+      discount_reason: billDisc > 0
+        ? [discType === 'percent' ? `${discNum}% off` : null, discReason.trim() || null].filter(Boolean).join(' · ') || null
+        : null,
       payment_mode:   payMode,
       amount_paid:    paid,
       items: items.map(it => ({
@@ -233,7 +251,7 @@ export default function NewSale() {
 
   function resetForm() {
     setSaved(null); setItems([]); setPhone(''); setCustName(''); setEmail(''); setEmailTouched(false);
-    setSendEmail(true); setPaidAmount(''); setPayMode('cash'); setCustomerMode('existing');
+    setSendEmail(true); setPaidAmount(''); setDiscValue(''); setDiscReason(''); setDiscType('amount'); setPayMode('cash'); setCustomerMode('existing');
     setTriedSubmit(false); setError(''); setCountry(DEFAULT_COUNTRY);
   }
 
@@ -261,6 +279,9 @@ export default function NewSale() {
             <dl className="divide-y divide-gray-100 rounded-lg border border-gray-100 text-sm">
               <Row label="Customer" value={<>{customerLabel}<span className="block text-xs text-gray-400">{country.code} {formatNational(country, phone)}</span></>} />
               <Row label="Items" value={`${itemCount} item${itemCount === 1 ? '' : 's'}`} />
+              {totalDisc > 0 && <Row label="Items total" value={fmt(gross)} />}
+              {itemDisc > 0 && <Row label="Item discounts" value={<span className="text-red-600">− {fmt(itemDisc)}</span>} />}
+              {billDisc > 0 && <Row label={`Bill discount${discType === 'percent' ? ` (${discNum}%)` : ''}`} value={<span className="text-red-600">− {fmt(billDisc)}</span>} />}
               <Row label="Total" value={<span className="text-base font-semibold">{fmt(total)}</span>} />
               <Row label={`Received · ${PAYMENT_MODES.find(m => m.key === payMode)?.label}`} value={fmt(Math.min(paid, total))} />
               {balance > 0 && <Row label="Balance due" value={<span className="font-semibold text-red-600">{fmt(balance)}</span>} />}
@@ -498,7 +519,14 @@ export default function NewSale() {
                         <input type="number" min={0} max={100} className="input w-16 py-1.5 text-center text-sm" value={it.discount_percent}
                           onChange={e => updateItem(idx, 'discount_percent', e.target.value)} />
                       </td>
-                      <td className="py-2.5 text-right font-medium">{fmt(calcLine(it))}</td>
+                      <td className="py-2.5 text-right font-medium">
+                        {fmt(calcLine(it))}
+                        {Number(it.discount_percent) > 0 && (
+                          <span className="block text-[11px] font-normal text-red-500">
+                            <s className="text-gray-400">{fmt(Number(it.quantity) * Number(it.unit_price || 0))}</s> − {fmt(Number(it.quantity) * Number(it.unit_price || 0) - calcLine(it))}
+                          </span>
+                        )}
+                      </td>
                       <td className="py-2.5 pl-2">
                         <button type="button" onClick={() => removeItem(idx)} aria-label={`Remove ${it.product_name}`}
                           className="text-red-300 transition-colors hover:text-red-500">
@@ -530,7 +558,26 @@ export default function NewSale() {
           </div>
 
           <div className="flex flex-wrap items-start gap-6">
-            <div className="w-full max-w-xs">
+            <div className="w-full max-w-xs space-y-5">
+            <div>
+              <label className="label" htmlFor="bill-disc">Overall discount</label>
+              <div className="flex gap-2">
+                <div className="flex shrink-0 rounded-md bg-gray-100 p-0.5 text-sm" role="group" aria-label="Discount type">
+                  {[['amount', '₹'], ['percent', '%']].map(([k, l]) => (
+                    <button key={k} type="button" onClick={() => setDiscType(k)} aria-pressed={discType === k}
+                      className={`w-10 rounded py-1.5 font-medium transition-colors ${discType === k ? 'bg-white text-gray-800 shadow' : 'text-gray-500'}`}>{l}</button>
+                  ))}
+                </div>
+                <input id="bill-disc" type="number" min={0} max={discType === 'percent' ? 100 : undefined} step="0.01" className="input"
+                  placeholder={discType === 'percent' ? 'e.g. 10' : 'e.g. 500'} value={discValue} onChange={e => setDiscValue(e.target.value)} />
+              </div>
+              {discNum > 0 && (
+                <input className="input mt-2 text-sm" placeholder="Reason (optional) — e.g. festive offer" maxLength={120}
+                  value={discReason} onChange={e => setDiscReason(e.target.value)} />
+              )}
+              {billDisc > 0 && discType === 'percent' && <p className="mt-1 text-xs text-gray-500">{discNum}% of {fmt(subtotal)} = {fmt(billDisc)}</p>}
+            </div>
+            <div>
               <label className="label">Amount received (₹)</label>
               <input type="number" min={0} className="input text-lg font-semibold" placeholder={fmt(total)}
                 value={paidAmount} onChange={e => setPaidAmount(e.target.value)} />
@@ -540,9 +587,17 @@ export default function NewSale() {
                 </button>
               )}
             </div>
+            </div>
             <div className="ml-auto w-full max-w-xs space-y-2 rounded-lg bg-gray-50 p-4 text-sm">
-              <div className="flex justify-between text-gray-500"><span>Subtotal</span><span>{fmt(subtotal)}</span></div>
+              <div className="flex justify-between text-gray-500"><span>Items total</span><span>{fmt(gross)}</span></div>
+              {itemDisc > 0 && <div className="flex justify-between text-red-600"><span>Item discounts</span><span>− {fmt(itemDisc)}</span></div>}
+              {billDisc > 0 && (
+                <div className="flex justify-between text-red-600">
+                  <span>Bill discount{discType === 'percent' ? ` (${discNum}%)` : ''}</span><span>− {fmt(billDisc)}</span>
+                </div>
+              )}
               <div className="flex justify-between border-t border-gray-200 pt-2 text-base font-semibold"><span>Total</span><span>{fmt(total)}</span></div>
+              {totalDisc > 0 && <p className="text-right text-xs font-medium text-green-700">Customer saves {fmt(totalDisc)}</p>}
               {paid > 0 && (
                 <>
                   <div className="flex justify-between text-green-600"><span>Received</span><span>{fmt(paid)}</span></div>

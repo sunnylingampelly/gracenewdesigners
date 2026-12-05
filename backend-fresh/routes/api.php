@@ -74,7 +74,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('leads/{lead}/convert', [LeadController::class, 'convert']);
 
     // ── SALES ────────────────────────────────────────────────────────────────
-    Route::apiResource('sales', SalesController::class);
+    Route::apiResource('sales', SalesController::class)->parameters(['sales' => 'salesBill']);
     Route::post('sales/{salesBill}/post',        [SalesController::class, 'post']);
     Route::post('sales/{salesBill}/void',        [SalesController::class, 'void']);
     Route::post('sales/{salesBill}/email',       [SalesController::class, 'email']);

@@ -2,6 +2,10 @@
   $money = fn ($n) => '₹' . number_format((float) $n, 2);
   $modes = ['cash' => 'Cash', 'card' => 'Card', 'upi' => 'UPI', 'cheque' => 'Cheque', 'bank_transfer' => 'Bank transfer', 'other' => 'Other'];
   $due = max(0, (float) $bill->total_amount - (float) $bill->amount_paid);
+  $gross    = $bill->lineItems->sum(fn ($li) => (float) $li->unit_price * $li->quantity);
+  $itemDisc = (float) $bill->lineItems->sum('discount_amount');
+  $billDisc = (float) $bill->discount_amount;
+  $saved    = $itemDisc + $billDisc;
 @endphp
 <!DOCTYPE html>
 <html lang="en">
@@ -44,7 +48,12 @@
           </div>
         </td>
         <td style="padding:10px 0;border-bottom:1px solid #f0ece3;text-align:center;">{{ $li->quantity }}</td>
-        <td style="padding:10px 0;border-bottom:1px solid #f0ece3;text-align:right;">{{ $money($li->line_total) }}</td>
+        <td style="padding:10px 0;border-bottom:1px solid #f0ece3;text-align:right;">
+          {{ $money($li->line_total) }}
+          @if ((float) $li->discount_amount > 0)
+            <div style="font-size:11px;color:#7a8399;"><s>{{ $money((float) $li->unit_price * $li->quantity) }}</s></div>
+          @endif
+        </td>
       </tr>
       @endforeach
     </table>
@@ -52,10 +61,19 @@
 
   <tr><td style="padding:8px 28px 20px;">
     <table role="presentation" width="100%" style="font-size:13px;">
-      @if ((float) $bill->discount_amount > 0)
-      <tr><td style="color:#7a8399;">Discount</td><td align="right">− {{ $money($bill->discount_amount) }}</td></tr>
+      @if ($saved > 0)
+      <tr><td style="color:#7a8399;">Items total</td><td align="right">{{ $money($gross) }}</td></tr>
+      @endif
+      @if ($itemDisc > 0)
+      <tr><td style="color:#b3261e;">Item discounts</td><td align="right" style="color:#b3261e;">− {{ $money($itemDisc) }}</td></tr>
+      @endif
+      @if ($billDisc > 0)
+      <tr><td style="color:#b3261e;">Discount{{ $bill->discount_reason ? ' (' . $bill->discount_reason . ')' : '' }}</td><td align="right" style="color:#b3261e;">− {{ $money($billDisc) }}</td></tr>
       @endif
       <tr><td style="font-size:16px;font-weight:bold;padding-top:6px;">Total</td><td align="right" style="font-size:16px;font-weight:bold;padding-top:6px;">{{ $money($bill->total_amount) }}</td></tr>
+      @if ($saved > 0)
+      <tr><td colspan="2" align="right" style="color:#2e7d4f;font-size:12px;padding-bottom:4px;">You saved {{ $money($saved) }}</td></tr>
+      @endif
       @foreach ($bill->payments as $p)
       <tr><td style="color:#2e7d4f;">Paid · {{ $modes[$p->mode] ?? ucfirst($p->mode) }}</td><td align="right" style="color:#2e7d4f;">{{ $money($p->amount) }}</td></tr>
       @endforeach

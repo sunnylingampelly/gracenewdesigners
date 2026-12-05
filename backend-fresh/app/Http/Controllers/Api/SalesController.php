@@ -57,7 +57,7 @@ class SalesController extends Controller
             'send_email'        => 'boolean',
             'bill_date'         => 'required|date',
             'discount_amount'   => 'numeric|min:0',
-            'discount_reason'   => 'nullable|string',
+            'discount_reason'   => 'nullable|string|max:150',
             'notes'             => 'nullable|string',
             'payment_mode'      => 'nullable|in:cash,card,upi,cheque,bank_transfer,other',
             'amount_paid'       => 'nullable|numeric|min:0',
@@ -137,7 +137,13 @@ class SalesController extends Controller
                 $taxTotal += $taxAmt;
             }
 
-            $total = max(0, $subtotal + $taxTotal - ($data['discount_amount'] ?? 0));
+            $billDiscount = round((float) ($data['discount_amount'] ?? 0), 2);
+            if ($billDiscount > round($subtotal + $taxTotal, 2)) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'discount_amount' => ['The discount cannot be more than the bill amount.'],
+                ]);
+            }
+            $total = max(0, $subtotal + $taxTotal - $billDiscount);
             $bill->update([
                 'subtotal'     => $subtotal,
                 'tax_amount'   => $taxTotal,
