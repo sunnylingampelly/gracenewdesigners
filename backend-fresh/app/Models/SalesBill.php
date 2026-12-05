@@ -12,12 +12,14 @@ class SalesBill extends Model
     protected $fillable = [
         'customer_id', 'created_by', 'approved_by', 'bill_number', 'bill_date',
         'subtotal', 'discount_amount', 'discount_reason', 'tax_amount', 'total_amount',
-        'amount_paid', 'status', 'notes', 'is_walk_in', 'walk_in_name', 'posted_at',
+        'amount_paid', 'status', 'notes', 'is_walk_in', 'walk_in_name', 'walk_in_phone',
+        'customer_email', 'posted_at', 'emailed_at',
     ];
 
     protected $casts = [
         'bill_date'       => 'date',
         'posted_at'       => 'datetime',
+        'emailed_at'      => 'datetime',
         'subtotal'        => 'decimal:2',
         'discount_amount' => 'decimal:2',
         'tax_amount'      => 'decimal:2',

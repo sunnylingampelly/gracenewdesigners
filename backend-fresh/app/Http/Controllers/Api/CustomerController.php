@@ -25,6 +25,57 @@ class CustomerController extends Controller
         return $q->paginate(25);
     }
 
+    /**
+     * GET customers/lookup?country_code=+91&number=9876543210
+     * Finds the customer for a mobile number, for the billing screen.
+     */
+    public function lookup(Request $request)
+    {
+        $data = $request->validate([
+            'country_code' => ['required', 'regex:/^\+\d{1,4}$/'],
+            'number'       => ['required', 'regex:/^\d{4,14}$/'],
+        ]);
+        $national = ltrim($data['number'], '0');
+        $e164     = $data['country_code'] . $national;
+
+        $matches = Customer::wherePhone($e164, $national)
+            ->withCount('bills')
+            ->withSum(['bills as total_spent' => fn ($q) => $q->where('status', '!=', 'void')], 'total_amount')
+            ->with(['bills' => fn ($q) => $q->where('status', '!=', 'void')->latest('bill_date')->latest('id')->limit(1)])
+            ->orderByDesc('updated_at')
+            ->limit(5)
+            ->get();
+
+        // Prefer the number saved with this exact country code over a bare national-number match.
+        $digits = preg_replace('/\D/', '', $e164);
+        $exact  = $matches->first(fn ($c) => preg_replace('/\D/', '', (string) $c->phone) === $digits);
+        $customer = $exact ?? $matches->first();
+
+        if (!$customer) {
+            return response()->json(['customer' => null]);
+        }
+
+        $last = $customer->bills->first();
+        return response()->json([
+            'customer' => [
+                'id'          => $customer->id,
+                'name'        => $customer->name,
+                'phone'       => $customer->phone,
+                'email'       => $customer->email,
+                'address'     => $customer->address,
+                'notes'       => $customer->notes,
+                'bills_count' => $customer->bills_count,
+                'total_spent' => (float) ($customer->total_spent ?? 0),
+                'last_bill'   => $last ? [
+                    'id' => $last->id, 'bill_number' => $last->bill_number,
+                    'bill_date' => $last->bill_date?->toDateString(), 'total_amount' => (float) $last->total_amount,
+                ] : null,
+                'since'       => $customer->created_at?->toDateString(),
+            ],
+            'other_matches' => max(0, $matches->count() - 1),
+        ]);
+    }
+
     public function store(Request $request)
     {
         $data = $request->validate([
@@ -37,7 +88,7 @@ class CustomerController extends Controller
             'notes'              => 'nullable|string',
         ]);
 
-        $customer = Customer::create($data);
+        $customer = Customer::create($data + ['created_by' => $request->user()->id]);
         AuditEvent::log('crm', 'create_customer', $customer, null, $request->user());
 
         return response()->json($customer, 201);

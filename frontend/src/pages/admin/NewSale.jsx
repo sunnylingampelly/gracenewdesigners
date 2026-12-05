@@ -1,9 +1,16 @@
-import { useState, useMemo } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useState, useMemo, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
+import { useNavigate, Link } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { salesApi, customersApi, productsApi } from '../../api/client';
-import { Plus, Trash2, ChevronDown, User, CreditCard, Banknote, Smartphone, CheckSquare } from 'lucide-react';
-import { format } from 'date-fns';
+import {
+  Plus, Trash2, ChevronDown, User, CreditCard, Banknote, Smartphone, CheckSquare, Check, X,
+  Loader2, Mail, Phone, Search, UserPlus, AlertCircle, CheckCircle2, Receipt, MailWarning, MailCheck,
+} from 'lucide-react';
+import {
+  COUNTRIES, DEFAULT_COUNTRY, countryByIso, cleanNumber, maxLength, phoneError, isValidPhone,
+  toE164, formatNational, splitInternational, isValidEmail,
+} from '../../lib/phone';
 
 function getISTDate() {
   return new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
@@ -12,7 +19,7 @@ function getISTDisplay() {
   return new Date().toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'long', year: 'numeric', weekday: 'long' });
 }
 
-const fmt = n => '₹' + Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 0 });
+const fmt = n => '₹' + Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
 
 const PAYMENT_MODES = [
   { key: 'cash',   label: 'Cash',   icon: Banknote },
@@ -21,193 +28,377 @@ const PAYMENT_MODES = [
   { key: 'cheque', label: 'Cheque', icon: CheckSquare },
 ];
 
-const COUNTRY_CODES = [
-  { code: '+91', label: '+91 IN' },
-  { code: '+1',  label: '+1 US'  },
-  { code: '+44', label: '+44 UK' },
-  { code: '+971',label: '+971 UAE'},
-  { code: '+65', label: '+65 SG' },
-];
+function apiError(err, fallback) {
+  const d = err?.response?.data;
+  const first = d?.errors && Object.values(d.errors).flat()[0];
+  if (first) return first;
+  if (d?.message && err.response.status < 500) return d.message;
+  if (!err?.response) return 'Could not reach the server. Check your connection and try again.';
+  return fallback;
+}
+
+// Waits until typing pauses before looking a number up.
+function useDebounced(value, ms = 350) {
+  const [v, setV] = useState(value);
+  useEffect(() => { const t = setTimeout(() => setV(value), ms); return () => clearTimeout(t); }, [value, ms]);
+  return v;
+}
+
+/* ── Mobile number with country code ─────────────────────────── */
+function PhoneField({ country, number, onCountry, onNumber, status, autoFocus, touched }) {
+  const err = number ? phoneError(country, number) : null;
+  const tooShort = err && cleanNumber(number).length < Math.min(...country.len);
+  const showErr = err && (!tooShort || touched);
+
+  function onPaste(e) {
+    const split = splitInternational(e.clipboardData.getData('text'));
+    if (split) {
+      e.preventDefault();
+      onCountry(split.country);
+      onNumber(split.number.slice(0, maxLength(split.country)));
+    }
+  }
+
+  return (
+    <div>
+      <div className={`flex rounded-md border bg-white transition-colors focus-within:ring-2 ${showErr ? 'border-red-300 focus-within:ring-red-100' : 'border-hair focus-within:border-gold focus-within:ring-gold/20'}`}>
+        <div className="relative shrink-0 border-r border-hair">
+          <select
+            aria-label="Country code"
+            className="h-full appearance-none bg-transparent pl-3 pr-7 text-sm text-ink focus:outline-none"
+            value={country.iso}
+            onChange={e => { const c = countryByIso(e.target.value); onCountry(c); onNumber(cleanNumber(number).slice(0, maxLength(c))); }}>
+            {COUNTRIES.map(c => <option key={c.iso} value={c.iso}>{c.iso} {c.code}</option>)}
+          </select>
+          <ChevronDown size={13} className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-gray-400" />
+        </div>
+        <input
+          className="min-w-0 flex-1 bg-transparent px-3 py-2.5 text-sm tracking-wide text-ink placeholder:text-gray-400 focus:outline-none"
+          value={formatNational(country, number)}
+          onChange={e => onNumber(cleanNumber(e.target.value).slice(0, maxLength(country)))}
+          onPaste={onPaste}
+          placeholder={country.example}
+          inputMode="tel" autoComplete="off" autoFocus={autoFocus}
+          aria-invalid={!!showErr} />
+        <span className="flex w-9 items-center justify-center text-gray-400">
+          {status === 'loading' ? <Loader2 size={15} className="animate-spin" />
+            : status === 'found' ? <CheckCircle2 size={16} className="text-green-600" />
+            : <Phone size={14} />}
+        </span>
+      </div>
+      {showErr
+        ? <p className="mt-1 text-xs text-red-600">{err}</p>
+        : <p className="mt-1 text-xs text-gray-400">{country.name} · {country.len.join(' or ')} digits</p>}
+    </div>
+  );
+}
+
+/* ── Modal shell ──────────────────────────────────────────────── */
+function Modal({ children, onClose, labelledBy }) {
+  useEffect(() => {
+    if (!onClose) return;
+    const onKey = e => { if (e.key === 'Escape') onClose(); };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [onClose]);
+  return createPortal(
+    <div className="admin fixed inset-0 z-[60] flex items-end justify-center bg-black/40 p-0 sm:items-center sm:p-4" role="dialog" aria-modal="true" aria-labelledby={labelledBy}
+      onMouseDown={e => { if (e.target === e.currentTarget && onClose) onClose(); }}>
+      <div className="max-h-[92vh] w-full overflow-auto rounded-t-2xl bg-white shadow-2xl sm:max-w-md sm:rounded-2xl">{children}</div>
+    </div>,
+    document.body
+  );
+}
 
 export default function NewSale() {
   const navigate = useNavigate();
+  const qc = useQueryClient();
 
   // ── Customer ──────────────────────────────────────────────
   const [customerMode, setCustomerMode] = useState('existing'); // existing | new
-  const [customerId,   setCustomerId]   = useState('');
+  const [country,      setCountry]      = useState(DEFAULT_COUNTRY);
+  const [phone,        setPhone]        = useState('');
   const [custName,     setCustName]     = useState('');
-  const [countryCode,  setCountryCode]  = useState('+91');
-  const [custPhone,    setCustPhone]    = useState('');
+  const [email,        setEmail]        = useState('');
+  const [emailTouched, setEmailTouched] = useState(false);   // user typed their own email
+  const [sendEmail,    setSendEmail]    = useState(true);
+  const [triedSubmit,  setTriedSubmit]  = useState(false);
 
-  // ── Bill meta ─────────────────────────────────────────────
-  const [billDate]                      = useState(getISTDate()); // auto IST, not editable
+  const [billDate] = useState(getISTDate()); // auto IST, not editable
 
   // ── Items ─────────────────────────────────────────────────
-  const [items,         setItems]       = useState([]);
-  const [selectedProd,  setSelectedProd]= useState('');
-  const [selectedVar,   setSelectedVar] = useState('');
+  const [items,        setItems]        = useState([]);
+  const [selectedProd, setSelectedProd] = useState('');
+  const [selectedVar,  setSelectedVar]  = useState('');
 
   // ── Payment ───────────────────────────────────────────────
-  const [payMode,    setPayMode]        = useState('cash');
-  const [paidAmount, setPaidAmount]     = useState('');
+  const [payMode,    setPayMode]    = useState('cash');
+  const [paidAmount, setPaidAmount] = useState('');
 
   const [error,       setError]       = useState('');
-  const [successBill, setSuccessBill] = useState(null);
-  const qc = useQueryClient();
+  const [confirming,  setConfirming]  = useState(false);
+  const [discarding,  setDiscarding]  = useState(false);
+  const [saved,       setSaved]       = useState(null);   // { id, bill_number, total, email:{status,to} }
+  const errorRef = useRef(null);
 
-  // ── Data queries ──────────────────────────────────────────
-  const { data: customers = [] } = useQuery({
-    queryKey: ['customers-list'],
-    queryFn:  () => customersApi.list({ per_page: 200 }).then(r => r.data.data ?? r.data),
+  // ── Customer lookup by mobile number ──────────────────────
+  const phoneOk = isValidPhone(country, phone);
+  const lookupKey = useDebounced(phoneOk ? toE164(country, phone) : '');
+  const lookup = useQuery({
+    queryKey: ['customer-lookup', lookupKey],
+    queryFn:  () => customersApi.lookup({ country_code: country.code, number: cleanNumber(phone) }).then(r => r.data),
+    enabled:  !!lookupKey && lookupKey === (phoneOk ? toE164(country, phone) : ''),
+    staleTime: 30_000,
+    retry: 1,
   });
+  const lookupPending = phoneOk && (lookupKey !== toE164(country, phone) || lookup.isFetching);
+  const found = phoneOk && !lookupPending ? lookup.data?.customer ?? null : null;
+  const notFound = phoneOk && !lookupPending && lookup.isSuccess && !lookup.data?.customer;
+
+  // Fill the email from the customer's record unless the user typed one.
+  useEffect(() => {
+    if (emailTouched) return;
+    setEmail(customerMode === 'existing' ? (found?.email ?? '') : '');
+  }, [found?.id, found?.email, customerMode, emailTouched]);
 
   const { data: allProducts = [] } = useQuery({
     queryKey: ['products-for-sale'],
     queryFn:  () => productsApi.list({ status: 'published', per_page: 200 }).then(r => r.data.data ?? r.data),
   });
 
-  const selectedProduct = useMemo(
-    () => allProducts.find(p => String(p.id) === String(selectedProd)),
-    [allProducts, selectedProd]
-  );
-
-  // All variants available — no stock limits, catalog has infinite availability
-  const availableVariants = useMemo(
-    () => selectedProduct?.variants ?? [],
-    [selectedProduct]
-  );
+  const selectedProduct = useMemo(() => allProducts.find(p => String(p.id) === String(selectedProd)), [allProducts, selectedProd]);
+  const availableVariants = useMemo(() => selectedProduct?.variants ?? [], [selectedProduct]);
 
   // ── Derived totals ────────────────────────────────────────
-  function calcLine(it) {
-    const base = it.quantity * it.unit_price;
-    const disc = base * (it.discount_percent / 100);
-    return base - disc;
-  }
-
+  const calcLine = it => {
+    const base = Number(it.quantity) * Number(it.unit_price || 0);
+    return base - base * (Number(it.discount_percent || 0) / 100);
+  };
   const subtotal = items.reduce((s, it) => s + calcLine(it), 0);
   const total    = subtotal;
-  const balance  = total - Number(paidAmount || 0);
+  const paid     = Number(paidAmount || 0);
+  const balance  = total - paid;
+  const itemCount = items.reduce((s, it) => s + Number(it.quantity || 0), 0);
+
+  const dirty = items.length > 0 || phone || custName || email || paidAmount;
 
   // ── Item helpers ──────────────────────────────────────────
   function addItem() {
     const variant = availableVariants.find(v => String(v.id) === String(selectedVar));
     if (!variant || !selectedProduct) return;
     if (items.find(i => i.variant_id === variant.id)) {
-      setError('This variant is already in the bill.');
-      return;
+      setItems(prev => prev.map(i => i.variant_id === variant.id ? { ...i, quantity: Number(i.quantity) + 1 } : i));
+    } else {
+      setItems(prev => [...prev, {
+        variant_id: variant.id, sku: variant.sku, product_name: selectedProduct.name,
+        size: variant.size, color: variant.color, quantity: 1,
+        unit_price: variant.selling_price ?? 0, discount_percent: 0,
+      }]);
     }
-    setItems(prev => [...prev, {
-      variant_id:       variant.id,
-      sku:              variant.sku,
-      product_name:     selectedProduct.name,
-      size:             variant.size,
-      color:            variant.color,
-      quantity:         1,
-      unit_price:       variant.selling_price ?? 0,
-      discount_percent: 0,
-    }]);
-    setSelectedProd('');
-    setSelectedVar('');
+    setSelectedProd(''); setSelectedVar(''); setError('');
+  }
+  const updateItem = (idx, field, val) => setItems(prev => prev.map((it, i) => i === idx ? { ...it, [field]: val } : it));
+  const removeItem = idx => setItems(prev => prev.filter((_, i) => i !== idx));
+
+  function switchMode(mode) {
+    setCustomerMode(mode);
     setError('');
   }
 
-  function updateItem(idx, field, val) {
-    setItems(prev => prev.map((it, i) => i === idx ? { ...it, [field]: val } : it));
+  // ── Validate → confirm → save ─────────────────────────────
+  function validate() {
+    if (customerMode === 'existing') {
+      if (!phone) return 'Enter the customer\'s mobile number.';
+      if (!phoneOk) return phoneError(country, phone);
+      if (lookupPending) return 'Still looking up this number — one moment.';
+      if (!found) return 'No customer has this mobile number. Add them as a new customer.';
+    } else {
+      if (!custName.trim()) return 'Customer name is required.';
+      if (!phone) return 'Mobile number is required.';
+      if (!phoneOk) return phoneError(country, phone);
+    }
+    if (email.trim() && !isValidEmail(email)) return 'Enter a valid email address, or leave it empty.';
+    if (items.length === 0) return 'Add at least one product.';
+    if (items.some(it => Number(it.unit_price) < 0 || Number(it.discount_percent) < 0 || Number(it.discount_percent) > 100))
+      return 'Check the prices and discounts — discount must be between 0 and 100%.';
+    if (paid < 0) return 'Amount received cannot be negative.';
+    return null;
   }
-
-  function removeItem(idx) {
-    setItems(prev => prev.filter((_, i) => i !== idx));
-  }
-
-  // ── Submit ────────────────────────────────────────────────
-  const createMutation = useMutation({
-    mutationFn: data => salesApi.create(data),
-    onSuccess:  res  => {
-      qc.invalidateQueries({ queryKey: ['sales'] });
-      setSuccessBill(res.data?.bill_number ?? res.data?.id ?? '—');
-    },
-    onError:    err  => setError(err.response?.data?.message || 'Failed to create bill.'),
-  });
 
   function handleSubmit(e) {
     e.preventDefault();
+    setTriedSubmit(true);
+    const msg = validate();
+    if (msg) {
+      setError(msg);
+      requestAnimationFrame(() => errorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }));
+      return;
+    }
     setError('');
+    setConfirming(true);
+  }
 
-    // Validate customer
-    if (customerMode === 'existing' && !customerId) {
-      setError('Please select a customer.'); return;
-    }
-    if (customerMode === 'new') {
-      if (!custName.trim()) { setError('Customer name is required.'); return; }
-      if (!custPhone.trim()) { setError('Mobile number is required.'); return; }
-      if (!/^\d{7,15}$/.test(custPhone.trim())) { setError('Enter a valid mobile number.'); return; }
-    }
-    if (items.length === 0) { setError('Add at least one product.'); return; }
+  const willEmail = sendEmail && isValidEmail(email);
 
-    const payload = {
-      customer_id:     customerMode === 'existing' ? customerId : null,
-      walk_in_name:    customerMode === 'new' ? custName.trim() : null,
-      walk_in_phone:   customerMode === 'new' ? `${countryCode}${custPhone.trim()}` : null,
-      is_walk_in:      customerMode === 'new',
-      bill_date:       billDate,
-      payment_mode:    payMode,
-      amount_paid:     Number(paidAmount || 0),
+  const createMutation = useMutation({
+    mutationFn: () => salesApi.create({
+      customer_id:    customerMode === 'existing' ? found.id : (found?.id ?? null),
+      is_walk_in:     customerMode === 'new' && !found,
+      walk_in_name:   customerMode === 'new' ? custName.trim() : null,
+      walk_in_phone:  toE164(country, phone),
+      customer_email: email.trim() || null,
+      send_email:     willEmail,
+      bill_date:      billDate,
+      payment_mode:   payMode,
+      amount_paid:    paid,
       items: items.map(it => ({
         variant_id:       it.variant_id,
         quantity:         Number(it.quantity),
         unit_price:       Number(it.unit_price),
-        discount_percent: Number(it.discount_percent),
+        discount_percent: Number(it.discount_percent || 0),
         tax_rate:         0,
       })),
-    };
+    }),
+    onSuccess: res => {
+      qc.invalidateQueries({ queryKey: ['sales'] });
+      qc.invalidateQueries({ queryKey: ['customer-lookup'] });
+      const d = res.data ?? {};
+      setConfirming(false);
+      setSaved({ id: d.id, bill_number: d.bill_number, total: d.total_amount, due: d.amount_due, email: d.email ?? { status: 'skipped' } });
+    },
+    onError: err => {
+      setConfirming(false);
+      setError(apiError(err, 'The bill could not be saved because of a server problem. Please try again.'));
+      requestAnimationFrame(() => errorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }));
+    },
+  });
 
-    createMutation.mutate(payload);
+  const resendMutation = useMutation({
+    mutationFn: addr => salesApi.email(saved.id, addr ? { email: addr } : {}),
+    onSuccess: res => setSaved(s => ({ ...s, email: res.data.email })),
+    onError: err => setSaved(s => ({ ...s, email: { ...(err.response?.data?.email ?? s.email), status: 'failed', message: apiError(err, 'Could not send the email.') } })),
+  });
+
+  function resetForm() {
+    setSaved(null); setItems([]); setPhone(''); setCustName(''); setEmail(''); setEmailTouched(false);
+    setSendEmail(true); setPaidAmount(''); setPayMode('cash'); setCustomerMode('existing');
+    setTriedSubmit(false); setError(''); setCountry(DEFAULT_COUNTRY);
   }
 
-  return (
-    <div className="p-4 md:p-6 max-w-4xl pb-32">
+  function handleCancel() {
+    if (dirty) setDiscarding(true); else navigate('/admin/sales');
+  }
 
-      {/* ── Success Modal ── */}
-      {successBill && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-          <div className="bg-white rounded-2xl shadow-2xl p-8 max-w-sm w-full text-center space-y-5">
-            <div className="w-16 h-16 rounded-full bg-green-100 flex items-center justify-center mx-auto">
-              <svg className="w-8 h-8 text-green-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-              </svg>
+  const customerLabel = customerMode === 'existing' ? found?.name : (found?.name ?? custName.trim());
+
+  return (
+    <div className="p-4 md:p-6 max-w-4xl">
+
+      {/* ── Review before saving ── */}
+      {confirming && (
+        <Modal onClose={createMutation.isPending ? null : () => setConfirming(false)} labelledBy="confirm-title">
+          <div className="p-6 space-y-5">
+            <div className="flex items-start gap-3">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-blue-50 text-blue-700"><Receipt size={19} /></div>
+              <div>
+                <h2 id="confirm-title" className="text-lg font-semibold text-ink">Save this bill?</h2>
+                <p className="text-sm text-gray-500">Check the details — the bill can't be edited after saving.</p>
+              </div>
+            </div>
+
+            <dl className="divide-y divide-gray-100 rounded-lg border border-gray-100 text-sm">
+              <Row label="Customer" value={<>{customerLabel}<span className="block text-xs text-gray-400">{country.code} {formatNational(country, phone)}</span></>} />
+              <Row label="Items" value={`${itemCount} item${itemCount === 1 ? '' : 's'}`} />
+              <Row label="Total" value={<span className="text-base font-semibold">{fmt(total)}</span>} />
+              <Row label={`Received · ${PAYMENT_MODES.find(m => m.key === payMode)?.label}`} value={fmt(Math.min(paid, total))} />
+              {balance > 0 && <Row label="Balance due" value={<span className="font-semibold text-red-600">{fmt(balance)}</span>} />}
+              {balance < 0 && <Row label="Change to return" value={<span className="font-semibold text-green-700">{fmt(-balance)}</span>} />}
+              <Row label="E-bill" value={willEmail ? <span className="break-all">{email.trim()}</span> : <span className="text-gray-400">Not emailed</span>} />
+            </dl>
+
+            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <button type="button" className="btn-secondary" disabled={createMutation.isPending} onClick={() => setConfirming(false)}>
+                Go back
+              </button>
+              <button type="button" className="btn-primary" disabled={createMutation.isPending} onClick={() => createMutation.mutate()} autoFocus>
+                {createMutation.isPending ? <><Loader2 size={15} className="animate-spin" /> Saving…</> : <><Check size={15} /> Confirm &amp; save</>}
+              </button>
+            </div>
+          </div>
+        </Modal>
+      )}
+
+      {/* ── Discard changes? ── */}
+      {discarding && (
+        <Modal onClose={() => setDiscarding(false)} labelledBy="discard-title">
+          <div className="p-6 space-y-5">
+            <div className="flex items-start gap-3">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-red-50 text-red-600"><AlertCircle size={19} /></div>
+              <div>
+                <h2 id="discard-title" className="text-lg font-semibold text-ink">Discard this bill?</h2>
+                <p className="text-sm text-gray-500">The customer and products you've entered will be lost.</p>
+              </div>
+            </div>
+            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <button type="button" className="btn-secondary" onClick={() => setDiscarding(false)} autoFocus>Keep editing</button>
+              <button type="button" className="btn bg-red-600 text-white hover:bg-red-700" onClick={() => navigate('/admin/sales')}>
+                <Trash2 size={15} /> Discard
+              </button>
+            </div>
+          </div>
+        </Modal>
+      )}
+
+      {/* ── Saved ── */}
+      {saved && (
+        <Modal labelledBy="saved-title">
+          <div className="p-7 space-y-5 text-center">
+            <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-green-100">
+              <Check className="h-8 w-8 text-green-600" strokeWidth={2.5} />
             </div>
             <div>
-              <h2 className="text-xl font-semibold text-[#0A1628] mb-2">Bill Created Successfully!</h2>
-              <p className="text-sm text-[#6B82A8]">
-                Your bill has been generated successfully and added to your bill history.
+              <h2 id="saved-title" className="mb-1 text-xl font-semibold text-ink">Bill saved</h2>
+              <p className="text-sm text-gray-500">
+                Bill <span className="font-medium text-ink">{saved.bill_number}</span> for {fmt(saved.total)} has been added to the bill history.
+                {Number(saved.due) > 0 && <> Balance due: <span className="font-medium text-red-600">{fmt(saved.due)}</span>.</>}
               </p>
             </div>
-            <button
-              onClick={() => navigate('/admin/sales')}
-              className="w-full py-3 bg-[#1565C0] text-white rounded-xl font-medium hover:bg-[#1255A3] transition-colors"
-            >
-              Continue
-            </button>
+
+            <EmailStatus saved={saved} resend={resendMutation} />
+
+            <div className="grid gap-2 sm:grid-cols-2">
+              <button type="button" className="btn-secondary" onClick={resetForm}><Plus size={15} /> New bill</button>
+              <button type="button" className="btn-primary" onClick={() => navigate(saved.id ? `/admin/sales/${saved.id}` : '/admin/sales')}>
+                <Receipt size={15} /> View bill
+              </button>
+            </div>
+            <Link to="/admin/sales" className="block text-xs text-gray-500 hover:text-ink">Back to all bills</Link>
           </div>
+        </Modal>
+      )}
+
+      <div className="mb-6 flex items-center justify-between gap-3">
+        <h1 className="text-xl font-semibold">New Sales Bill</h1>
+        <span className="text-xs text-gray-400">{getISTDisplay()} (IST)</span>
+      </div>
+
+      {error && (
+        <div ref={errorRef} role="alert" className="mb-4 flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-sm text-red-700">
+          <AlertCircle size={16} className="mt-0.5 shrink-0" /> <span className="flex-1">{error}</span>
+          <button type="button" onClick={() => setError('')} aria-label="Dismiss" className="text-red-400 hover:text-red-600"><X size={15} /></button>
         </div>
       )}
 
-      <h1 className="text-xl font-semibold mb-6">New Sales Bill</h1>
-
-      {error && (
-        <div className="bg-red-50 border border-red-200 text-red-700 text-sm px-3 py-2 rounded mb-4">{error}</div>
-      )}
-
-      <form onSubmit={handleSubmit} className="space-y-5">
+      <form onSubmit={handleSubmit} className="space-y-5" noValidate>
 
         {/* ── Customer ── */}
         <div className="card space-y-4">
-          <div className="flex items-center justify-between">
-            <h2 className="font-medium text-sm text-gray-700 flex items-center gap-2"><User size={15} /> Customer</h2>
-            <div className="flex gap-1 text-xs bg-gray-100 p-0.5 rounded">
-              {[['existing','Existing'],['new','New / Walk-in']].map(([k,l]) => (
-                <button key={k} type="button" onClick={() => setCustomerMode(k)}
-                  className={`px-3 py-1 rounded transition-colors ${customerMode===k ? 'bg-white shadow text-gray-800 font-medium' : 'text-gray-500'}`}>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="flex items-center gap-2 text-sm font-medium text-gray-700"><User size={15} /> Customer</h2>
+            <div className="flex gap-1 rounded bg-gray-100 p-0.5 text-xs">
+              {[['existing', 'Existing customer'], ['new', 'New / Walk-in']].map(([k, l]) => (
+                <button key={k} type="button" onClick={() => switchMode(k)}
+                  className={`rounded px-3 py-1.5 transition-colors ${customerMode === k ? 'bg-white font-medium text-gray-800 shadow' : 'text-gray-500'}`}>
                   {l}
                 </button>
               ))}
@@ -215,66 +406,91 @@ export default function NewSale() {
           </div>
 
           {customerMode === 'existing' ? (
-            <div>
-              <label className="label">Select Customer *</label>
-              <select className="input" value={customerId} onChange={e => setCustomerId(e.target.value)} required>
-                <option value="">— Choose customer —</option>
-                {customers.map(c => (
-                  <option key={c.id} value={c.id}>{c.name} · {c.phone}</option>
-                ))}
-              </select>
+            <div className="space-y-3">
+              <div className="max-w-md">
+                <label className="label">Mobile number *</label>
+                <PhoneField country={country} number={phone} onCountry={setCountry} onNumber={setPhone}
+                  status={lookupPending ? 'loading' : found ? 'found' : null} touched={triedSubmit} autoFocus />
+              </div>
+
+              {!phone && (
+                <p className="flex items-center gap-2 text-xs text-gray-400"><Search size={13} /> Enter the mobile number to fetch the customer's details.</p>
+              )}
+              {found && <CustomerCard c={found} others={lookup.data?.other_matches} />}
+              {notFound && (
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+                  <span>No customer found with {country.code} {formatNational(country, phone)}.</span>
+                  <button type="button" onClick={() => switchMode('new')} className="btn-secondary !py-1.5 text-xs">
+                    <UserPlus size={14} /> Add as new customer
+                  </button>
+                </div>
+              )}
+              {lookup.isError && phoneOk && !lookupPending && (
+                <p className="text-sm text-red-600">Couldn't look up this number. <button type="button" className="underline" onClick={() => lookup.refetch()}>Try again</button></p>
+              )}
             </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div>
-                <label className="label">Full Name *</label>
-                <input className="input" value={custName} onChange={e => setCustName(e.target.value)}
-                  placeholder="Customer name" required />
-              </div>
-              <div>
-                <label className="label">Mobile Number *</label>
-                <div className="flex gap-2">
-                  <select className="input w-28 shrink-0" value={countryCode} onChange={e => setCountryCode(e.target.value)}>
-                    {COUNTRY_CODES.map(cc => (
-                      <option key={cc.code} value={cc.code}>{cc.label}</option>
-                    ))}
-                  </select>
-                  <input className="input flex-1" value={custPhone}
-                    onChange={e => setCustPhone(e.target.value.replace(/\D/g, ''))}
-                    placeholder="81818 16202" maxLength={15} inputMode="tel" required />
+            <div className="space-y-3">
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                <div>
+                  <label className="label">Mobile number *</label>
+                  <PhoneField country={country} number={phone} onCountry={setCountry} onNumber={setPhone}
+                    status={lookupPending ? 'loading' : null} touched={triedSubmit} />
+                </div>
+                <div>
+                  <label className="label" htmlFor="cust-name">Full name *</label>
+                  <input id="cust-name" className={`input ${triedSubmit && !custName.trim() ? '!border-red-300' : ''}`}
+                    value={custName} onChange={e => setCustName(e.target.value)} placeholder="Customer name" autoComplete="off" />
                 </div>
               </div>
+              {found && (
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-800">
+                  <span>This number already belongs to <b>{found.name}</b>.</span>
+                  <button type="button" onClick={() => switchMode('existing')} className="btn-secondary !py-1.5 text-xs">Use existing customer</button>
+                </div>
+              )}
             </div>
           )}
 
-          <div>
-            <label className="label">Bill Date</label>
-            <div className="input w-auto inline-flex items-center gap-2 bg-gray-50 text-gray-600 cursor-default select-none">
-              <span className="text-sm">{getISTDisplay()}</span>
-              <span className="text-xs text-gray-400">(IST)</span>
+          {/* E-bill */}
+          <div className="border-t border-gray-100 pt-4">
+            <div className="grid gap-3 md:grid-cols-2 md:items-start">
+              <div>
+                <label className="label" htmlFor="cust-email">Email for e-bill</label>
+                <div className="relative">
+                  <Mail size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+                  <input id="cust-email" type="email" inputMode="email" autoComplete="off"
+                    className={`input pl-9 ${email && !isValidEmail(email) && (triedSubmit || emailTouched) ? '!border-red-300' : ''}`}
+                    value={email} placeholder="customer@example.com"
+                    onChange={e => { setEmail(e.target.value); setEmailTouched(true); }} />
+                </div>
+                {email && !isValidEmail(email) && (triedSubmit || emailTouched)
+                  ? <p className="mt-1 text-xs text-red-600">Enter a valid email address.</p>
+                  : <p className="mt-1 text-xs text-gray-400">{found?.email && email === found.email ? 'From the customer\'s profile.' : 'Optional — saved to the customer\'s profile.'}</p>}
+              </div>
+              <label className={`flex cursor-pointer items-center gap-2 text-sm md:mt-7 ${isValidEmail(email) ? 'text-gray-700' : 'text-gray-400'}`}>
+                <input type="checkbox" className="h-4 w-4 rounded border-gray-300" checked={sendEmail && isValidEmail(email)}
+                  disabled={!isValidEmail(email)} onChange={e => setSendEmail(e.target.checked)} />
+                Email the bill to the customer after saving
+              </label>
             </div>
           </div>
         </div>
 
         {/* ── Products ── */}
         <div className="card space-y-4">
-          <h2 className="font-medium text-sm text-gray-700 flex items-center gap-2"><Plus size={15} /> Add Products</h2>
+          <h2 className="flex items-center gap-2 text-sm font-medium text-gray-700"><Plus size={15} /> Add Products</h2>
 
-          <div className="flex gap-3 flex-wrap items-end">
-            <div className="flex-1 min-w-[200px]">
+          <div className="flex flex-wrap items-end gap-3">
+            <div className="min-w-[200px] flex-1">
               <label className="label">Product</label>
               <div className="relative">
-                <select className="input appearance-none pr-8"
-                  value={selectedProd}
+                <select className="input appearance-none pr-8" value={selectedProd}
                   onChange={e => { setSelectedProd(e.target.value); setSelectedVar(''); }}>
                   <option value="">— Select product —</option>
-                  {allProducts.map(p => (
-                    <option key={p.id} value={p.id}>
-                      {p.name}
-                    </option>
-                  ))}
+                  {allProducts.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
                 </select>
-                <ChevronDown size={14} className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
+                <ChevronDown size={14} className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-gray-400" />
               </div>
             </div>
 
@@ -282,39 +498,32 @@ export default function NewSale() {
               <div className="min-w-[180px]">
                 <label className="label">Variant / Size</label>
                 <div className="relative">
-                  <select className="input appearance-none pr-8"
-                    value={selectedVar}
-                    onChange={e => setSelectedVar(e.target.value)}>
+                  <select className="input appearance-none pr-8" value={selectedVar} onChange={e => setSelectedVar(e.target.value)}>
                     <option value="">— Select variant —</option>
                     {availableVariants.map(v => (
-                      <option key={v.id} value={v.id}>
-                        {[v.size, v.color].filter(Boolean).join(' / ') || 'Default'}
-                      </option>
+                      <option key={v.id} value={v.id}>{[v.size, v.color].filter(Boolean).join(' / ') || 'Default'}</option>
                     ))}
                   </select>
-                  <ChevronDown size={14} className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
+                  <ChevronDown size={14} className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-gray-400" />
                 </div>
               </div>
             )}
 
-            <button type="button" onClick={addItem}
-              disabled={!selectedVar}
-              className="btn-primary flex items-center gap-2 shrink-0 disabled:opacity-40">
+            <button type="button" onClick={addItem} disabled={!selectedVar} className="btn-primary shrink-0">
               <Plus size={14} /> Add
             </button>
           </div>
 
-          {/* Items table */}
-          {items.length > 0 && (
-            <div className="overflow-x-auto -mx-6 px-6">
-              <table className="w-full text-sm min-w-[600px]">
+          {items.length > 0 ? (
+            <div className="-mx-5 overflow-x-auto px-5">
+              <table className="w-full min-w-[600px] text-sm">
                 <thead>
                   <tr className="border-b border-gray-100 text-left">
-                    <th className="pb-2 text-xs text-gray-500 font-medium">Product</th>
-                    <th className="pb-2 text-xs text-gray-500 font-medium text-center w-20">Qty</th>
-                    <th className="pb-2 text-xs text-gray-500 font-medium text-right w-28">Price (₹)</th>
-                    <th className="pb-2 text-xs text-gray-500 font-medium text-center w-20">Disc %</th>
-                    <th className="pb-2 text-xs text-gray-500 font-medium text-right w-24">Total</th>
+                    <th className="pb-2 text-xs font-medium text-gray-500">Product</th>
+                    <th className="w-20 pb-2 text-center text-xs font-medium text-gray-500">Qty</th>
+                    <th className="w-28 pb-2 text-right text-xs font-medium text-gray-500">Price (₹)</th>
+                    <th className="w-20 pb-2 text-center text-xs font-medium text-gray-500">Disc %</th>
+                    <th className="w-24 pb-2 text-right text-xs font-medium text-gray-500">Total</th>
                     <th className="w-8"></th>
                   </tr>
                 </thead>
@@ -326,27 +535,21 @@ export default function NewSale() {
                         <p className="text-xs text-gray-400">{it.sku}{it.size ? ` · ${it.size}` : ''}{it.color ? ` · ${it.color}` : ''}</p>
                       </td>
                       <td className="py-2.5 text-center">
-                        <input type="number" min={1}
-                          className="input w-16 text-center py-1.5 text-sm"
-                          value={it.quantity}
-                          onChange={e => updateItem(idx, 'quantity', Math.max(1, Number(e.target.value)))} />
+                        <input type="number" min={1} className="input w-16 py-1.5 text-center text-sm" value={it.quantity}
+                          onChange={e => updateItem(idx, 'quantity', Math.max(1, Number(e.target.value) || 1))} />
                       </td>
                       <td className="py-2.5">
-                        <input type="number" min={0} step="0.01"
-                          className="input w-full text-right py-1.5 text-sm"
-                          value={it.unit_price}
+                        <input type="number" min={0} step="0.01" className="input w-full py-1.5 text-right text-sm" value={it.unit_price}
                           onChange={e => updateItem(idx, 'unit_price', e.target.value)} />
                       </td>
                       <td className="py-2.5 text-center">
-                        <input type="number" min={0} max={100}
-                          className="input w-16 text-center py-1.5 text-sm"
-                          value={it.discount_percent}
+                        <input type="number" min={0} max={100} className="input w-16 py-1.5 text-center text-sm" value={it.discount_percent}
                           onChange={e => updateItem(idx, 'discount_percent', e.target.value)} />
                       </td>
                       <td className="py-2.5 text-right font-medium">{fmt(calcLine(it))}</td>
                       <td className="py-2.5 pl-2">
-                        <button type="button" onClick={() => removeItem(idx)}
-                          className="text-red-300 hover:text-red-500 transition-colors">
+                        <button type="button" onClick={() => removeItem(idx)} aria-label={`Remove ${it.product_name}`}
+                          className="text-red-300 transition-colors hover:text-red-500">
                           <Trash2 size={14} />
                         </button>
                       </td>
@@ -355,81 +558,139 @@ export default function NewSale() {
                 </tbody>
               </table>
             </div>
-          )}
-
-          {items.length === 0 && (
-            <p className="text-center text-gray-300 text-sm py-6 border border-dashed border-gray-200 rounded">
-              No products added yet
-            </p>
+          ) : (
+            <p className="rounded border border-dashed border-gray-200 py-6 text-center text-sm text-gray-300">No products added yet</p>
           )}
         </div>
 
-        {/* ── Totals ── */}
-        <div className="card">
-          <div className="bg-gray-50 rounded-lg p-4 space-y-2 text-sm max-w-xs ml-auto">
-            <div className="flex justify-between text-gray-500">
-              <span>Subtotal</span><span>{fmt(subtotal)}</span>
-            </div>
-            <div className="flex justify-between font-semibold text-base border-t border-gray-200 pt-2 mt-1">
-              <span>Total</span><span>{fmt(total)}</span>
-            </div>
-            {Number(paidAmount) > 0 && (
-              <>
-                <div className="flex justify-between text-green-600">
-                  <span>Paid</span><span>{fmt(paidAmount)}</span>
-                </div>
-                <div className={`flex justify-between font-semibold ${balance > 0 ? 'text-red-600' : 'text-green-600'}`}>
-                  <span>{balance > 0 ? 'Balance Due' : 'Change'}</span>
-                  <span>{fmt(Math.abs(balance))}</span>
-                </div>
-              </>
-            )}
-          </div>
-        </div>
-
-        {/* ── Payment Mode ── */}
+        {/* ── Payment ── */}
         <div className="card space-y-4">
-          <h2 className="font-medium text-sm text-gray-700">Payment</h2>
+          <h2 className="text-sm font-medium text-gray-700">Payment</h2>
 
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
+          <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
             {PAYMENT_MODES.map(({ key, label, icon: Icon }) => (
-              <button key={key} type="button"
-                onClick={() => setPayMode(key)}
-                className={`flex items-center gap-2 px-4 py-3 border rounded-lg text-sm font-medium transition-all ${
-                  payMode === key
-                    ? 'border-blue-500 bg-blue-50 text-blue-700 shadow-sm'
-                    : 'border-gray-200 text-gray-500 hover:border-gray-300'
-                }`}>
+              <button key={key} type="button" onClick={() => setPayMode(key)} aria-pressed={payMode === key}
+                className={`flex items-center gap-2 rounded-lg border px-4 py-3 text-sm font-medium transition-all ${
+                  payMode === key ? 'border-blue-500 bg-blue-50 text-blue-700 shadow-sm' : 'border-gray-200 text-gray-500 hover:border-gray-300'}`}>
                 <Icon size={16} /> {label}
               </button>
             ))}
           </div>
 
-          <div className="max-w-xs">
-            <label className="label">Amount Received (₹)</label>
-            <input type="number" min={0} className="input text-lg font-semibold"
-              placeholder={fmt(total)}
-              value={paidAmount}
-              onChange={e => setPaidAmount(e.target.value)} />
-            {total > 0 && (
-              <button type="button" onClick={() => setPaidAmount(total)}
-                className="text-xs text-blue-600 mt-1 hover:underline">
-                Set exact amount ({fmt(total)})
-              </button>
-            )}
+          <div className="flex flex-wrap items-start gap-6">
+            <div className="w-full max-w-xs">
+              <label className="label">Amount received (₹)</label>
+              <input type="number" min={0} className="input text-lg font-semibold" placeholder={fmt(total)}
+                value={paidAmount} onChange={e => setPaidAmount(e.target.value)} />
+              {total > 0 && (
+                <button type="button" onClick={() => setPaidAmount(String(total))} className="mt-1 text-xs text-blue-600 hover:underline">
+                  Set exact amount ({fmt(total)})
+                </button>
+              )}
+            </div>
+            <div className="ml-auto w-full max-w-xs space-y-2 rounded-lg bg-gray-50 p-4 text-sm">
+              <div className="flex justify-between text-gray-500"><span>Subtotal</span><span>{fmt(subtotal)}</span></div>
+              <div className="flex justify-between border-t border-gray-200 pt-2 text-base font-semibold"><span>Total</span><span>{fmt(total)}</span></div>
+              {paid > 0 && (
+                <>
+                  <div className="flex justify-between text-green-600"><span>Received</span><span>{fmt(paid)}</span></div>
+                  {balance === 0
+                    ? <div className="flex justify-between font-semibold text-green-600"><span>Fully paid</span><Check size={16} /></div>
+                    : <div className={`flex justify-between font-semibold ${balance > 0 ? 'text-red-600' : 'text-green-600'}`}>
+                        <span>{balance > 0 ? 'Balance due' : 'Change to return'}</span><span>{fmt(Math.abs(balance))}</span>
+                      </div>}
+                </>
+              )}
+            </div>
           </div>
         </div>
 
         {/* ── Actions ── */}
-        <div className="flex gap-3 flex-wrap sticky bottom-0 bg-white border-t border-gray-100 -mx-6 px-6 py-4 md:static md:border-0 md:bg-transparent md:p-0">
-          <button type="submit" disabled={createMutation.isPending} className="btn-primary flex-1 md:flex-none">
-            {createMutation.isPending ? 'Saving…' : '✓ Save Bill'}
-          </button>
-          <button type="button" onClick={() => navigate('/admin/sales')} className="btn-secondary">
-            Cancel
-          </button>
+        <div className="sticky bottom-[calc(3.9rem+env(safe-area-inset-bottom))] z-30 -mx-4 border-t border-gray-200 bg-white/95 px-4 py-3 backdrop-blur md:bottom-0 md:mx-0 md:rounded-xl md:border md:px-5 md:shadow-[0_-8px_24px_-16px_rgba(11,20,36,0.25)]">
+          <div className="flex items-center gap-3">
+            <div className="mr-auto min-w-0">
+              <p className="text-[0.66rem] uppercase tracking-[0.16em] text-gray-400">{itemCount} item{itemCount === 1 ? '' : 's'} · Total</p>
+              <p className="truncate text-lg font-semibold text-ink">{fmt(total)}</p>
+            </div>
+            <button type="button" onClick={handleCancel} disabled={createMutation.isPending} className="btn-secondary">
+              <X size={15} /> <span>Cancel</span>
+            </button>
+            <button type="submit" disabled={createMutation.isPending || items.length === 0} className="btn-primary min-w-[9.5rem]">
+              {createMutation.isPending ? <><Loader2 size={15} className="animate-spin" /> Saving…</> : <><Check size={15} /> Save bill</>}
+            </button>
+          </div>
         </div>
       </form>
+    </div>
+  );
+}
+
+function Row({ label, value }) {
+  return (
+    <div className="flex items-start justify-between gap-4 px-4 py-2.5">
+      <dt className="text-gray-500">{label}</dt>
+      <dd className="text-right text-ink">{value}</dd>
+    </div>
+  );
+}
+
+function CustomerCard({ c, others }) {
+  const initials = c.name.split(/\s+/).map(w => w[0]).slice(0, 2).join('').toUpperCase();
+  return (
+    <div className="rounded-lg border border-green-200 bg-green-50/60 p-4">
+      <div className="flex items-start gap-3">
+        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-ink text-sm font-semibold text-ivory">{initials}</div>
+        <div className="min-w-0 flex-1">
+          <p className="font-semibold text-ink">{c.name}</p>
+          <p className="text-sm text-gray-600">{c.phone}{c.email ? <> · <span className="break-all">{c.email}</span></> : <span className="text-gray-400"> · no email saved</span>}</p>
+          {c.address && <p className="mt-0.5 text-xs text-gray-500">{c.address}</p>}
+        </div>
+      </div>
+      <div className="mt-3 grid grid-cols-3 gap-2 text-center text-xs">
+        <Stat label="Bills" value={c.bills_count} />
+        <Stat label="Total spent" value={fmt(c.total_spent)} />
+        <Stat label="Last visit" value={c.last_bill?.bill_date ? new Date(c.last_bill.bill_date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '—'} />
+      </div>
+      {c.notes && <p className="mt-3 rounded bg-white/70 px-3 py-2 text-xs text-gray-600">{c.notes}</p>}
+      {others > 0 && <p className="mt-2 text-xs text-amber-700">{others} other customer{others === 1 ? '' : 's'} share this number — showing the most recently updated.</p>}
+    </div>
+  );
+}
+
+function Stat({ label, value }) {
+  return (
+    <div className="rounded-md bg-white/80 px-2 py-2">
+      <p className="text-[0.6rem] uppercase tracking-[0.14em] text-gray-400">{label}</p>
+      <p className="mt-0.5 truncate text-sm font-medium text-ink">{value}</p>
+    </div>
+  );
+}
+
+function EmailStatus({ saved, resend }) {
+  const [addr, setAddr] = useState(saved.email?.to ?? '');
+  const st = saved.email?.status;
+
+  if (st === 'sent') {
+    return (
+      <p className="flex items-center justify-center gap-2 rounded-lg bg-green-50 px-3 py-2 text-sm text-green-700">
+        <MailCheck size={16} /> E-bill sent to <span className="break-all font-medium">{saved.email.to}</span>
+      </p>
+    );
+  }
+
+  return (
+    <div className={`space-y-2 rounded-lg px-3 py-3 text-left text-sm ${st === 'failed' ? 'bg-amber-50 text-amber-800' : 'bg-gray-50 text-gray-600'}`}>
+      <p className="flex items-center gap-2">
+        {st === 'failed' ? <MailWarning size={16} /> : <Mail size={16} />}
+        {st === 'failed' ? (saved.email.message ?? 'The bill was saved, but the email could not be sent.') : 'Email the bill to the customer?'}
+      </p>
+      <div className="flex gap-2">
+        <input type="email" className="input !py-2" placeholder="customer@example.com" value={addr} onChange={e => setAddr(e.target.value)} />
+        <button type="button" className="btn-secondary shrink-0 !py-2" disabled={!isValidEmail(addr) || resend.isPending}
+          onClick={() => resend.mutate(addr.trim())}>
+          {resend.isPending ? <Loader2 size={14} className="animate-spin" /> : <Mail size={14} />} Send
+        </button>
+      </div>
     </div>
   );
 }

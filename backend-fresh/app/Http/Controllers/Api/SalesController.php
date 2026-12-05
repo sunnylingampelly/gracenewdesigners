@@ -2,12 +2,16 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Mail\BillMail;
+use App\Models\AuditEvent;
 use App\Models\BillLineItem;
+use App\Models\Customer;
 use App\Models\ProductVariant;
 use App\Models\SalesBill;
 use App\Services\BillingService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Mail;
 
 class SalesController extends Controller
 {
@@ -45,34 +49,66 @@ class SalesController extends Controller
     public function store(Request $request)
     {
         $data = $request->validate([
-            'customer_id'     => 'nullable|exists:customers,id',
-            'is_walk_in'      => 'boolean',
-            'walk_in_name'    => 'nullable|string',
-            'bill_date'       => 'required|date',
-            'discount_amount' => 'numeric|min:0',
-            'discount_reason' => 'nullable|string',
-            'notes'           => 'nullable|string',
-            'items'           => 'required|array|min:1',
+            'customer_id'       => 'nullable|exists:customers,id',
+            'is_walk_in'        => 'boolean',
+            'walk_in_name'      => 'nullable|required_without:customer_id|string|max:150',
+            'walk_in_phone'     => ['nullable', 'string', 'regex:/^\+\d{6,15}$/'],
+            'customer_email'    => 'nullable|email:filter|max:150',
+            'send_email'        => 'boolean',
+            'bill_date'         => 'required|date',
+            'discount_amount'   => 'numeric|min:0',
+            'discount_reason'   => 'nullable|string',
+            'notes'             => 'nullable|string',
+            'payment_mode'      => 'nullable|in:cash,card,upi,cheque,bank_transfer,other',
+            'amount_paid'       => 'nullable|numeric|min:0',
+            'payment_reference' => 'nullable|string|max:100',
+            'items'             => 'required|array|min:1',
             'items.*.variant_id'      => 'required|exists:product_variants,id',
             'items.*.quantity'        => 'required|integer|min:1',
             'items.*.unit_price'      => 'required|numeric|min:0',
             'items.*.discount_percent'=> 'numeric|min:0|max:100',
             'items.*.tax_rate'        => 'numeric|min:0',
+        ], [
+            'walk_in_name.required_without' => 'Customer name is required.',
+            'walk_in_phone.regex'           => 'Enter a valid mobile number with country code.',
+            'customer_email.email'          => 'Enter a valid email address.',
         ]);
 
-        $bill = DB::transaction(function () use ($data, $request) {
-            $billNumber = $this->billing->generateBillNumber();
+        $user  = $request->user();
+        $email = isset($data['customer_email']) ? strtolower(trim($data['customer_email'])) : null;
+
+        $bill = DB::transaction(function () use ($data, $user, $email) {
+            // A new / walk-in customer with a mobile number is saved as a customer (or matched to an
+            // existing one with the same number), so the next visit can use the "Existing" lookup.
+            $customer = !empty($data['customer_id']) ? Customer::find($data['customer_id']) : null;
+            if (!$customer && !empty($data['walk_in_phone'])) {
+                $customer = Customer::wherePhone($data['walk_in_phone'])->first();
+                if (!$customer) {
+                    $customer = Customer::create([
+                        'created_by' => $user->id,
+                        'name'       => trim($data['walk_in_name']),
+                        'phone'      => $data['walk_in_phone'],
+                        'email'      => $email,
+                    ]);
+                    AuditEvent::log('crm', 'create_customer', $customer, null, $user);
+                }
+            }
+            if ($customer && $email && !$customer->email) {
+                $customer->update(['email' => $email]);
+            }
 
             $bill = SalesBill::create([
-                'customer_id'     => $data['customer_id'] ?? null,
-                'created_by'      => $request->user()->id,
-                'bill_number'     => $billNumber,
+                'customer_id'     => $customer?->id,
+                'created_by'      => $user->id,
+                'bill_number'     => $this->billing->generateBillNumber(),
                 'bill_date'       => $data['bill_date'],
                 'discount_amount' => $data['discount_amount'] ?? 0,
                 'discount_reason' => $data['discount_reason'] ?? null,
                 'notes'           => $data['notes'] ?? null,
-                'is_walk_in'      => $data['is_walk_in'] ?? false,
-                'walk_in_name'    => $data['walk_in_name'] ?? null,
+                'is_walk_in'      => !$customer,
+                'walk_in_name'    => $customer ? null : ($data['walk_in_name'] ?? null),
+                'walk_in_phone'   => $customer?->phone ?? ($data['walk_in_phone'] ?? null),
+                'customer_email'  => $email ?: $customer?->email,
                 'status'          => 'draft',
             ]);
 
@@ -101,13 +137,79 @@ class SalesController extends Controller
                 $taxTotal += $taxAmt;
             }
 
-            $total = $subtotal + $taxTotal - ($data['discount_amount'] ?? 0);
-            $bill->update(['subtotal' => $subtotal, 'tax_amount' => $taxTotal, 'total_amount' => $total]);
+            $total = max(0, $subtotal + $taxTotal - ($data['discount_amount'] ?? 0));
+            $bill->update([
+                'subtotal'     => $subtotal,
+                'tax_amount'   => $taxTotal,
+                'total_amount' => $total,
+                'status'       => 'posted',
+                'posted_at'    => now(),
+            ]);
+            AuditEvent::log('sale', 'bill_posted', $bill, null, $user);
 
-            return $bill;
+            // Record what was received now; anything above the total is change handed back.
+            $paid = min((float) ($data['amount_paid'] ?? 0), $total);
+            if ($paid > 0) {
+                $this->billing->recordPayment($bill, [
+                    'mode'         => $data['payment_mode'] ?? 'cash',
+                    'amount'       => round($paid, 2),
+                    'reference'    => $data['payment_reference'] ?? null,
+                    'payment_date' => $data['bill_date'],
+                ]);
+            }
+
+            return $bill->fresh();
         });
 
-        return response()->json($bill->load(['customer', 'lineItems.variant.product', 'payments']), 201);
+        $emailResult = ['status' => 'skipped', 'to' => $bill->customer_email];
+        if (($data['send_email'] ?? false) && $bill->customer_email) {
+            $emailResult = $this->sendBillEmail($bill);
+        }
+
+        return response()->json(
+            $bill->load(['customer', 'lineItems.variant.product', 'payments'])->toArray() + ['email' => $emailResult],
+            201
+        );
+    }
+
+    /** POST sales/{salesBill}/email — (re)send the bill to the customer, optionally to a new address. */
+    public function email(Request $request, SalesBill $salesBill)
+    {
+        $data = $request->validate(['email' => 'nullable|email:filter|max:150']);
+        $user = $request->user();
+        if (!$this->isAdmin($user) && $salesBill->created_by !== $user->id) {
+            return response()->json(['message' => 'You can only email your own bills.'], 403);
+        }
+
+        if (!empty($data['email'])) {
+            $email = strtolower(trim($data['email']));
+            $salesBill->update(['customer_email' => $email]);
+            if ($salesBill->customer && !$salesBill->customer->email) {
+                $salesBill->customer->update(['email' => $email]);
+            }
+        }
+        if (!$salesBill->customer_email) {
+            return response()->json(['message' => 'Add an email address for this customer first.'], 422);
+        }
+
+        $result = $this->sendBillEmail($salesBill);
+        if ($result['status'] !== 'sent') {
+            return response()->json(['message' => 'The bill could not be emailed. Check the mail settings on the server.', 'email' => $result], 502);
+        }
+        return response()->json(['message' => "Bill emailed to {$result['to']}.", 'email' => $result]);
+    }
+
+    private function sendBillEmail(SalesBill $bill): array
+    {
+        try {
+            Mail::to($bill->customer_email)->send(new BillMail($bill));
+            $bill->forceFill(['emailed_at' => now()])->save();
+            AuditEvent::log('sale', 'bill_emailed', $bill, ['after' => ['to' => $bill->customer_email]]);
+            return ['status' => 'sent', 'to' => $bill->customer_email];
+        } catch (\Throwable $e) {
+            report($e);
+            return ['status' => 'failed', 'to' => $bill->customer_email];
+        }
     }
 
     public function show(SalesBill $salesBill)

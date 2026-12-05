@@ -88,6 +88,7 @@ export const collectionsApi = {
 export const customersApi = {
   list:   params   => client.get('/customers', { params }),
   get:    id       => client.get(`/customers/${id}`),
+  lookup: params   => client.get('/customers/lookup', { params }),
   create: data     => client.post('/customers', data),
   update: (id, d)  => client.put(`/customers/${id}`, d),
 };
@@ -107,6 +108,7 @@ export const salesApi = {
   post:       id       => client.post(`/sales/${id}/post`),
   void:       (id, d)  => client.post(`/sales/${id}/void`, d),
   addPayment: (id, d)  => client.post(`/sales/${id}/payments`, d),
+  email:      (id, d)  => client.post(`/sales/${id}/email`, d),
   addReturn:  (id, d)  => client.post(`/sales/${id}/returns`, d),
 };
 

@@ -68,6 +68,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('inventory/stock-counts/{count}/post',   [InventoryController::class, 'postCount']);
 
     // ── CRM ──────────────────────────────────────────────────────────────────
+    Route::get('customers/lookup', [CustomerController::class, 'lookup']);
     Route::apiResource('customers', CustomerController::class);
     Route::apiResource('leads',     LeadController::class);
     Route::post('leads/{lead}/convert', [LeadController::class, 'convert']);
@@ -76,6 +77,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::apiResource('sales', SalesController::class);
     Route::post('sales/{salesBill}/post',        [SalesController::class, 'post']);
     Route::post('sales/{salesBill}/void',        [SalesController::class, 'void']);
+    Route::post('sales/{salesBill}/email',       [SalesController::class, 'email']);
     Route::post('sales/{salesBill}/payments',    [SalesController::class, 'addPayment']);
     Route::post('sales/{salesBill}/returns',     [\App\Http\Controllers\Api\ReturnController::class, 'store']);
 
