@@ -80,18 +80,41 @@ class CustomerController extends Controller
     {
         $data = $request->validate([
             'name'               => 'required|string|max:150',
-            'phone'              => 'required|string|max:20',
-            'email'              => 'nullable|email|max:150',
-            'address'            => 'nullable|string',
+            'phone'              => ['required', 'string', 'max:20', 'regex:/^\+?[\d\s\-()]{6,20}$/'],
+            'email'              => 'nullable|email:filter|max:150',
+            'address'            => 'nullable|string|max:1000',
             'preferred_contact'  => 'nullable|in:phone,whatsapp,email',
             'marketing_consent'  => 'boolean',
-            'notes'              => 'nullable|string',
+            'notes'              => 'nullable|string|max:2000',
+        ], [
+            'phone.regex' => 'Enter a valid mobile number.',
+            'email.email' => 'Enter a valid email address.',
         ]);
+
+        $data['name']  = trim($data['name']);
+        $data['phone'] = self::normalisePhone($data['phone']);
+        if (!empty($data['email'])) $data['email'] = strtolower(trim($data['email']));
+        $data['preferred_contact'] = $data['preferred_contact'] ?? 'whatsapp';
+
+        if ($existing = Customer::wherePhone($data['phone'])->first()) {
+            return response()->json([
+                'message'  => "{$existing->name} is already saved with this mobile number.",
+                'errors'   => ['phone' => ["{$existing->name} is already saved with this mobile number."]],
+                'existing' => $existing->only(['id', 'name', 'phone', 'email']),
+            ], 422);
+        }
 
         $customer = Customer::create($data + ['created_by' => $request->user()->id]);
         AuditEvent::log('crm', 'create_customer', $customer, null, $request->user());
 
-        return response()->json($customer, 201);
+        return response()->json($customer->loadCount('bills'), 201);
+    }
+
+    /** "+91 98765-43210" → "+919876543210"; keeps a bare national number as typed (digits only). */
+    public static function normalisePhone(string $phone): string
+    {
+        $digits = preg_replace('/\D/', '', $phone);
+        return str_starts_with(trim($phone), '+') ? '+' . $digits : $digits;
     }
 
     public function show(Customer $customer)
@@ -105,14 +128,22 @@ class CustomerController extends Controller
     {
         $data = $request->validate([
             'name'              => 'sometimes|string|max:150',
-            'phone'             => 'sometimes|string|max:20',
-            'email'             => 'nullable|email|max:150',
+            'phone'             => ['sometimes', 'string', 'max:20', 'regex:/^\+?[\d\s\-()]{6,20}$/'],
+            'email'             => 'nullable|email:filter|max:150',
             'address'           => 'nullable|string',
             'preferred_contact' => 'nullable|in:phone,whatsapp,email',
             'marketing_consent' => 'boolean',
             'notes'             => 'nullable|string',
         ]);
 
+        if (isset($data['phone'])) {
+            $data['phone'] = self::normalisePhone($data['phone']);
+            $dupe = Customer::wherePhone($data['phone'])->where('id', '!=', $customer->id)->first();
+            if ($dupe) {
+                return response()->json(['message' => "{$dupe->name} is already saved with this mobile number.",
+                    'errors' => ['phone' => ["{$dupe->name} is already saved with this mobile number."]]], 422);
+            }
+        }
         $customer->update($data);
         AuditEvent::log('crm', 'update_customer', $customer, null, $request->user());
 
