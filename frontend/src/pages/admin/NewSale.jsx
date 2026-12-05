@@ -31,6 +31,8 @@ const PAYMENT_MODES = [
 
 function apiError(err, fallback) {
   const d = err?.response?.data;
+  if (err?.response?.status === 404 && /route/i.test(d?.message ?? ''))
+    return 'The server is running an older version. Deploy the latest update and try again.';
   const first = d?.errors && Object.values(d.errors).flat()[0];
   if (first) return first;
   if (d?.message && err.response.status < 500) return d.message;

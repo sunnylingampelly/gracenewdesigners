@@ -1,10 +1,18 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { salesApi, modificationRequestsApi } from '../../api/client';
 import { useAuthStore } from '../../store/authStore';
-import { ArrowLeft, Printer, XCircle, MessageSquare, Clock, CheckCircle2, AlertCircle } from 'lucide-react';
-import { format } from 'date-fns';
+import { ArrowLeft, Printer, XCircle, MessageSquare, Clock, CheckCircle2, AlertCircle, Mail, MailCheck, Loader2, X, Send } from 'lucide-react';
+import { format as formatDate, isValid } from 'date-fns';
+import { isValidEmail } from '../../lib/phone';
+
+// Never let one bad date blank the whole page.
+const format = (value, pattern) => {
+  const d = value instanceof Date ? value : new Date(value);
+  return value && isValid(d) ? formatDate(d, pattern) : '—';
+};
 
 const fmt = n => '₹' + Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 0 });
 
@@ -40,6 +48,7 @@ export default function SaleDetail() {
   const isAdmin = user?.role === 'super_admin' || hasPermission('users');
 
   const [showModModal, setShowModModal] = useState(false);
+  const [showEmail, setShowEmail]       = useState(false);
   const [modReason, setModReason]       = useState('');
   const [adminNotes, setAdminNotes]     = useState({});
 
@@ -75,7 +84,12 @@ export default function SaleDetail() {
   });
 
   if (isLoading) return <div className="p-8 text-gray-400">Loading bill…</div>;
-  if (error || !bill) return <div className="p-8 text-red-500">Bill not found.</div>;
+  if (error || !bill?.id) return (
+    <div className="p-8 space-y-3">
+      <p className="text-red-500">This bill could not be loaded.</p>
+      <button onClick={() => navigate('/admin/sales')} className="btn-secondary"><ArrowLeft size={15} /> Back to sales</button>
+    </div>
+  );
 
   const customer      = bill.customer?.name ?? bill.walk_in_name ?? 'Walk-in';
   const phone         = bill.customer?.phone ?? bill.walk_in_phone ?? '—';
@@ -102,6 +116,11 @@ export default function SaleDetail() {
           <button onClick={() => window.print()} className="btn-secondary flex items-center gap-2 text-xs">
             <Printer size={14} /> Print
           </button>
+          {bill.status !== 'void' && (
+            <button onClick={() => setShowEmail(true)} className="btn-secondary flex items-center gap-2 text-xs">
+              <Mail size={14} /> {bill.emailed_at ? 'Email again' : 'Email bill'}
+            </button>
+          )}
 
           {/* Admin: Void Bill */}
           {isAdmin && canVoid && (
@@ -135,7 +154,10 @@ export default function SaleDetail() {
           <h2 className="text-xs font-medium text-gray-500 uppercase tracking-wide">Customer</h2>
           <p className="font-medium">{customer}</p>
           <p className="text-sm text-gray-500">{phone}</p>
-          {bill.customer?.email && <p className="text-sm text-gray-400">{bill.customer.email}</p>}
+          {(bill.customer_email || bill.customer?.email) && <p className="text-sm text-gray-400">{bill.customer_email || bill.customer.email}</p>}
+          {bill.emailed_at && (
+            <p className="flex items-center gap-1.5 text-xs text-green-700"><MailCheck size={13} /> E-bill sent {format(bill.emailed_at, 'd MMM yyyy, h:mm a')}</p>
+          )}
         </div>
         <div className="card space-y-2">
           <h2 className="text-xs font-medium text-gray-500 uppercase tracking-wide">Bill Details</h2>
@@ -394,6 +416,83 @@ export default function SaleDetail() {
           </div>
         </div>
       )}
+
+      {showEmail && (
+        <EmailBillModal bill={bill} onClose={() => setShowEmail(false)}
+          onSent={() => qc.invalidateQueries({ queryKey: ['sale', id] })} />
+      )}
     </div>
+  );
+}
+
+function EmailBillModal({ bill, onClose, onSent }) {
+  const [to, setTo] = useState(bill.customer_email || bill.customer?.email || '');
+  const [sentTo, setSentTo] = useState(null);
+  const send = useMutation({
+    mutationFn: () => salesApi.email(bill.id, { email: to.trim() }),
+    onSuccess: res => { setSentTo(res.data?.email?.to ?? to.trim()); onSent(); },
+  });
+  const busy = send.isPending;
+
+  useEffect(() => {
+    const onKey = e => { if (e.key === 'Escape' && !busy) onClose(); };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [busy, onClose]);
+
+  const err = send.error;
+  const errMsg = err && (!err.response
+    ? 'Could not reach the server. Check your connection and try again.'
+    : err.response.status === 404
+      ? 'The server is running an older version without e-bill emails. Deploy the latest update and try again.'
+      : err.response.data?.errors ? Object.values(err.response.data.errors).flat()[0]
+      : err.response.data?.message ?? 'The email could not be sent.');
+
+  return createPortal(
+    <div className="admin fixed inset-0 z-[60] flex items-end justify-center bg-black/40 sm:items-center sm:p-4" role="dialog" aria-modal="true" aria-labelledby="email-bill-title"
+      onMouseDown={e => { if (e.target === e.currentTarget && !busy) onClose(); }}>
+      <div className="w-full rounded-t-2xl bg-white p-6 shadow-2xl sm:max-w-md sm:rounded-2xl">
+        {sentTo ? (
+          <div className="space-y-5 text-center">
+            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-green-100 text-green-600"><MailCheck size={26} /></div>
+            <div>
+              <h2 id="email-bill-title" className="text-lg font-semibold text-ink">E-bill sent</h2>
+              <p className="mt-1 text-sm text-gray-500">Bill {bill.bill_number} was emailed to <span className="break-all font-medium text-ink">{sentTo}</span>.</p>
+            </div>
+            <button type="button" className="btn-primary w-full" onClick={onClose} autoFocus>Done</button>
+          </div>
+        ) : (
+          <form className="space-y-5" onSubmit={e => { e.preventDefault(); if (isValidEmail(to)) send.mutate(); }} noValidate>
+            <div className="flex items-start gap-3">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-blue-50 text-blue-700"><Mail size={18} /></div>
+              <div className="flex-1">
+                <h2 id="email-bill-title" className="text-lg font-semibold text-ink">Email this bill</h2>
+                <p className="text-sm text-gray-500">The customer gets bill {bill.bill_number} as a branded e-bill.</p>
+              </div>
+              <button type="button" onClick={onClose} disabled={busy} aria-label="Close" className="rounded p-1 text-gray-400 hover:bg-gray-100"><X size={18} /></button>
+            </div>
+            <div>
+              <label className="label" htmlFor="email-bill-to">Customer email</label>
+              <input id="email-bill-to" type="email" inputMode="email" className="input" value={to} autoFocus
+                onChange={e => setTo(e.target.value)} placeholder="customer@example.com" />
+              {to && !isValidEmail(to) && <p className="mt-1 text-xs text-red-600">Enter a valid email address.</p>}
+              {!bill.customer?.email && bill.customer && <p className="mt-1 text-xs text-gray-400">It will also be saved to {bill.customer.name}'s profile.</p>}
+            </div>
+            {errMsg && (
+              <div role="alert" className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-sm text-red-700">
+                <AlertCircle size={16} className="mt-0.5 shrink-0" /> <span>{errMsg}</span>
+              </div>
+            )}
+            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <button type="button" className="btn-secondary" onClick={onClose} disabled={busy}><X size={15} /> Cancel</button>
+              <button type="submit" className="btn-primary min-w-[9rem]" disabled={busy || !isValidEmail(to)}>
+                {busy ? <><Loader2 size={15} className="animate-spin" /> Sending…</> : <><Send size={15} /> Send e-bill</>}
+              </button>
+            </div>
+          </form>
+        )}
+      </div>
+    </div>,
+    document.body
   );
 }
