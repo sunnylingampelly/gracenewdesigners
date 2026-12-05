@@ -107,6 +107,7 @@ export const salesApi = {
   create:     data     => client.post('/sales', data),
   post:       id       => client.post(`/sales/${id}/post`),
   void:       (id, d)  => client.post(`/sales/${id}/void`, d),
+  restore:    (id, d)  => client.post(`/sales/${id}/restore`, d),
   addPayment: (id, d)  => client.post(`/sales/${id}/payments`, d),
   email:      (id, d)  => client.post(`/sales/${id}/email`, d),
   addReturn:  (id, d)  => client.post(`/sales/${id}/returns`, d),

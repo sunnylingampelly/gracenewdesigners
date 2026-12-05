@@ -27,8 +27,9 @@ class SalesController extends Controller
         $user    = $request->user();
         $isAdmin = $this->isAdmin($user);
 
-        $q = SalesBill::with(['customer', 'creator', 'lineItems.variant.product'])
+        $q = SalesBill::with(['customer', 'creator', 'lineItems.variant.product', 'payments'])
             ->when($request->status, fn($q, $v) => $q->where('status', $v))
+            ->when($request->payment_mode, fn($q, $v) => $q->whereHas('payments', fn ($p) => $p->where('mode', $v)))
             ->when($request->customer_id, fn($q, $v) => $q->where('customer_id', $v))
             ->when($request->date_from, fn($q, $v) => $q->where('bill_date', '>=', $v))
             ->when($request->date_to, fn($q, $v) => $q->where('bill_date', '<=', $v))
@@ -221,7 +222,7 @@ class SalesController extends Controller
     public function show(SalesBill $salesBill)
     {
         return response()->json(
-            $salesBill->load(['customer', 'creator', 'lineItems.variant.product', 'payments', 'returns', 'refunds'])
+            $salesBill->load(['customer', 'creator', 'voider:id,name', 'lineItems.variant.product', 'payments.receiver:id,name', 'returns', 'refunds'])
         );
     }
 
@@ -236,9 +237,28 @@ class SalesController extends Controller
         if (!$this->isAdmin($request->user())) {
             return response()->json(['message' => 'Only administrators can void bills.'], 403);
         }
-        $request->validate(['reason' => 'required|string']);
-        $this->billing->voidBill($salesBill, $request->reason);
-        return response()->json(['message' => 'Bill voided.']);
+        $request->validate(['reason' => 'required|string|min:3|max:255'], ['reason.required' => 'Give a reason for voiding this bill.']);
+        try {
+            $this->billing->voidBill($salesBill, trim($request->reason));
+        } catch (\RuntimeException $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
+        }
+        return response()->json(['message' => "Bill {$salesBill->bill_number} voided."]);
+    }
+
+    /** POST sales/{salesBill}/restore — undo a void (admins only). */
+    public function restore(Request $request, SalesBill $salesBill)
+    {
+        if (!$this->isAdmin($request->user())) {
+            return response()->json(['message' => 'Only administrators can restore voided bills.'], 403);
+        }
+        $request->validate(['reason' => 'required|string|min:3|max:255'], ['reason.required' => 'Give a reason for restoring this bill.']);
+        try {
+            $bill = $this->billing->restoreBill($salesBill, trim($request->reason));
+        } catch (\RuntimeException $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
+        }
+        return response()->json(['message' => "Bill {$bill->bill_number} restored.", 'bill' => $bill]);
     }
 
     public function addPayment(Request $request, SalesBill $salesBill)
@@ -247,13 +267,21 @@ class SalesController extends Controller
             'mode'         => 'required|in:cash,upi,card,bank_transfer,cheque,other',
             'amount'       => 'required|numeric|min:0.01',
             'reference'    => 'nullable|string',
-            'payment_date' => 'required|date',
+            'payment_date' => 'nullable|date',
             'notes'        => 'nullable|string',
         ]);
 
-        if ($data['amount'] > $salesBill->amount_due) {
-            return response()->json(['message' => 'Payment exceeds amount due.'], 422);
+        if (in_array($salesBill->status, ['void', 'draft', 'refunded'])) {
+            return response()->json(['message' => 'Payments can only be recorded on active bills.'], 422);
         }
+        $due = round((float) $salesBill->total_amount - (float) $salesBill->amount_paid, 2);
+        if ($due <= 0) {
+            return response()->json(['message' => 'This bill is already fully paid.'], 422);
+        }
+        if (round((float) $data['amount'], 2) > $due) {
+            return response()->json(['message' => 'The payment is more than the balance due (₹' . number_format($due, 2) . ').'], 422);
+        }
+        $data['payment_date'] = $data['payment_date'] ?? now('Asia/Kolkata')->toDateString();
 
         $payment = $this->billing->recordPayment($salesBill, $data);
         return response()->json($payment, 201);

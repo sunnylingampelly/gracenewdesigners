@@ -4,7 +4,7 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { salesApi, modificationRequestsApi } from '../../api/client';
 import { useAuthStore } from '../../store/authStore';
-import { ArrowLeft, Printer, XCircle, MessageSquare, Clock, CheckCircle2, AlertCircle, Mail, MailCheck, Loader2, X, Send } from 'lucide-react';
+import { ArrowLeft, Printer, XCircle, MessageSquare, Clock, CheckCircle2, AlertCircle, Mail, MailCheck, Loader2, X, Send, RotateCcw, Wallet, Banknote, CreditCard, Smartphone, CheckSquare, Ban, Check } from 'lucide-react';
 import { format as formatDate, isValid } from 'date-fns';
 import { isValidEmail } from '../../lib/phone';
 
@@ -18,7 +18,7 @@ const fmt = n => '₹' + Number(n || 0).toLocaleString('en-IN', { maximumFractio
 
 const STATUS_COLORS = {
   draft:    'bg-gray-100 text-gray-600',
-  posted:   'bg-blue-100 text-blue-700',
+  posted:   'bg-red-50 text-red-700',
   paid:     'bg-green-100 text-green-700',
   partial:  'bg-amber-100 text-amber-700',
   void:     'bg-red-100 text-red-700',
@@ -63,10 +63,15 @@ export default function SaleDetail() {
     enabled:  !!id,
   });
 
-  const voidMutation = useMutation({
-    mutationFn: () => salesApi.void(id, { reason: window.prompt('Reason for voiding this bill?') || 'Voided by admin' }),
-    onSuccess:  () => qc.invalidateQueries({ queryKey: ['sale', id] }),
-  });
+  const [dialog, setDialog] = useState(null);   // 'void' | 'restore' | 'pay' | null
+  const [flash, setFlash]   = useState('');
+  useEffect(() => { if (!flash) return; const t = setTimeout(() => setFlash(''), 4500); return () => clearTimeout(t); }, [flash]);
+  const refresh = msg => {
+    qc.invalidateQueries({ queryKey: ['sale', id] });
+    qc.invalidateQueries({ queryKey: ['sales'] });
+    setDialog(null);
+    if (msg) setFlash(msg);
+  };
 
   const submitModMutation = useMutation({
     mutationFn: () => modificationRequestsApi.create(id, { reason: modReason }),
@@ -95,6 +100,9 @@ export default function SaleDetail() {
   const phone         = bill.customer?.phone ?? bill.walk_in_phone ?? '—';
   const hasPending    = modRequests.some(r => r.status === 'pending');
   const canVoid       = bill.status !== 'void' && bill.status !== 'refunded';
+  const due           = Math.max(0, Number(bill.total_amount) - Number(bill.amount_paid));
+  const canPay        = due > 0 && !['void', 'draft', 'refunded'].includes(bill.status);
+  const statusLabel   = { paid: 'Paid', partial: 'Part paid', posted: 'Payment due', void: 'Voided', draft: 'Draft', refunded: 'Refunded' }[bill.status] ?? bill.status;
 
   return (
     <div className="p-4 md:p-6 max-w-3xl">
@@ -106,7 +114,7 @@ export default function SaleDetail() {
         <div className="flex-1">
           <div className="flex items-center gap-3 flex-wrap">
             <h1 className="text-xl font-semibold font-mono">{bill.bill_number}</h1>
-            <span className={`badge ${STATUS_COLORS[bill.status] ?? 'bg-gray-100 text-gray-500'}`}>{bill.status}</span>
+            <span className={`badge ${STATUS_COLORS[bill.status] ?? 'bg-gray-100 text-gray-500'}`}>{statusLabel}</span>
           </div>
           <p className="text-sm text-gray-500 mt-0.5">
             {format(new Date(bill.bill_date), 'd MMMM yyyy')} · Created by {bill.creator?.name ?? '—'}
@@ -122,12 +130,22 @@ export default function SaleDetail() {
             </button>
           )}
 
-          {/* Admin: Void Bill */}
+          {canPay && (
+            <button onClick={() => setDialog('pay')} className="btn-primary flex items-center gap-2 text-xs">
+              <Wallet size={14} /> Record payment
+            </button>
+          )}
+
+          {/* Admin: Void / Restore */}
           {isAdmin && canVoid && (
-            <button onClick={() => voidMutation.mutate()}
-              disabled={voidMutation.isPending}
+            <button onClick={() => setDialog('void')}
               className="flex items-center gap-2 text-xs border border-red-200 text-red-600 bg-red-50 hover:bg-red-100 rounded px-3 py-1.5 transition-colors">
-              <XCircle size={14} /> Void Bill
+              <XCircle size={14} /> Void bill
+            </button>
+          )}
+          {isAdmin && bill.status === 'void' && (
+            <button onClick={() => setDialog('restore')} className="btn-secondary flex items-center gap-2 text-xs">
+              <RotateCcw size={14} /> Restore bill
             </button>
           )}
 
@@ -147,6 +165,36 @@ export default function SaleDetail() {
           )}
         </div>
       </div>
+
+      {flash && (
+        <div role="status" className="mb-4 flex items-center gap-2 rounded-lg border border-green-200 bg-green-50 px-3 py-2.5 text-sm text-green-700">
+          <CheckCircle2 size={16} /> {flash}
+        </div>
+      )}
+
+      {bill.status === 'void' && (
+        <div className="mb-4 flex flex-wrap items-start gap-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+          <Ban size={18} className="mt-0.5 shrink-0" />
+          <div className="flex-1">
+            <p className="font-medium">This bill is voided — it doesn't count in sales, reports or day close.</p>
+            <p className="text-red-700/80">
+              {bill.voided_at ? <>Voided {format(bill.voided_at, 'd MMM yyyy, h:mm a')}{bill.voider?.name ? ` by ${bill.voider.name}` : ''}. </> : null}
+              {bill.void_reason ? <>Reason: “{bill.void_reason}”</> : null}
+            </p>
+          </div>
+          {isAdmin && (
+            <button onClick={() => setDialog('restore')} className="btn-secondary !py-1.5 text-xs"><RotateCcw size={14} /> Restore</button>
+          )}
+        </div>
+      )}
+
+      {canPay && (
+        <div className="mb-4 flex flex-wrap items-center gap-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+          <AlertCircle size={18} className="shrink-0" />
+          <p className="flex-1"><span className="font-semibold">{fmt(due)} is still due</span> on this bill. When the customer pays, record it here.</p>
+          <button onClick={() => setDialog('pay')} className="btn-primary !py-1.5 text-xs"><Wallet size={14} /> Record payment</button>
+        </div>
+      )}
 
       {/* Customer & Meta */}
       <div className="grid md:grid-cols-2 gap-4 mb-5">
@@ -279,6 +327,7 @@ export default function SaleDetail() {
                 <th className="px-4 py-2">Date</th>
                 <th className="px-4 py-2">Mode</th>
                 <th className="px-4 py-2">Reference</th>
+                <th className="px-4 py-2 hidden sm:table-cell">Received by</th>
                 <th className="px-4 py-2 text-right">Amount</th>
               </tr>
             </thead>
@@ -290,6 +339,7 @@ export default function SaleDetail() {
                     <span className={`badge ${PAYMENT_MODE_COLORS[p.mode] ?? 'bg-gray-100 text-gray-600'}`}>{p.mode}</span>
                   </td>
                   <td className="px-4 py-2 text-gray-400 font-mono text-xs">{p.reference ?? '—'}</td>
+                  <td className="px-4 py-2 text-xs text-gray-500 hidden sm:table-cell">{p.receiver?.name ?? '—'}</td>
                   <td className="px-4 py-2 text-right font-medium">{fmt(p.amount)}</td>
                 </tr>
               ))}
@@ -417,6 +467,22 @@ export default function SaleDetail() {
         </div>
       )}
 
+      {dialog === 'pay' && <PaymentModal bill={bill} due={due} onClose={() => setDialog(null)} onDone={msg => refresh(msg)} />}
+      {dialog === 'void' && (
+        <ReasonModal tone="danger" icon={Ban} title={`Void bill ${bill.bill_number}?`}
+          text="A voided bill stays in the history but no longer counts in sales, reports or day close. You can restore it later."
+          placeholder="e.g. Entered twice by mistake" confirm="Void bill"
+          action={reason => salesApi.void(bill.id, { reason })}
+          onClose={() => setDialog(null)} onDone={() => refresh(`Bill ${bill.bill_number} voided.`)} />
+      )}
+      {dialog === 'restore' && (
+        <ReasonModal tone="primary" icon={RotateCcw} title={`Restore bill ${bill.bill_number}?`}
+          text="The bill will count again in sales and reports. Its status is worked out again from the payments recorded on it."
+          placeholder="e.g. Voided the wrong bill" confirm="Restore bill"
+          action={reason => salesApi.restore(bill.id, { reason })}
+          onClose={() => setDialog(null)} onDone={() => refresh(`Bill ${bill.bill_number} restored.`)} />
+      )}
+
       {showEmail && (
         <EmailBillModal bill={bill} onClose={() => setShowEmail(false)}
           onSent={() => qc.invalidateQueries({ queryKey: ['sale', id] })} />
@@ -494,5 +560,150 @@ function EmailBillModal({ bill, onClose, onSent }) {
       </div>
     </div>,
     document.body
+  );
+}
+
+function apiErr(err, fallback) {
+  if (!err) return null;
+  if (!err.response) return 'Could not reach the server. Check your connection and try again.';
+  const d = err.response.data;
+  if (err.response.status === 404 && /route/i.test(d?.message ?? '')) return 'The server is running an older version. Deploy the latest update and try again.';
+  const first = d?.errors && Object.values(d.errors).flat()[0];
+  return first || (err.response.status < 500 && d?.message) || fallback;
+}
+
+function Dialog({ children, onClose, busy, labelledBy }) {
+  useEffect(() => {
+    const onKey = e => { if (e.key === 'Escape' && !busy) onClose(); };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [busy, onClose]);
+  return createPortal(
+    <div className="admin fixed inset-0 z-[60] flex items-end justify-center bg-black/40 sm:items-center sm:p-4" role="dialog" aria-modal="true" aria-labelledby={labelledBy}
+      onMouseDown={e => { if (e.target === e.currentTarget && !busy) onClose(); }}>
+      <div className="max-h-[94vh] w-full overflow-auto rounded-t-2xl bg-white p-6 shadow-2xl sm:max-w-md sm:rounded-2xl">{children}</div>
+    </div>,
+    document.body
+  );
+}
+
+function ReasonModal({ tone, icon: Icon, title, text, placeholder, confirm, action, onClose, onDone }) {
+  const [reason, setReason] = useState('');
+  const m = useMutation({ mutationFn: () => action(reason.trim()), onSuccess: onDone });
+  const ok = reason.trim().length >= 3;
+  const danger = tone === 'danger';
+  return (
+    <Dialog onClose={onClose} busy={m.isPending} labelledBy="reason-title">
+      <form className="space-y-5" onSubmit={e => { e.preventDefault(); if (ok) m.mutate(); }} noValidate>
+        <div className="flex items-start gap-3">
+          <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${danger ? 'bg-red-50 text-red-600' : 'bg-blue-50 text-blue-700'}`}><Icon size={18} /></div>
+          <div>
+            <h2 id="reason-title" className="text-lg font-semibold text-ink">{title}</h2>
+            <p className="text-sm text-gray-500">{text}</p>
+          </div>
+        </div>
+        <div>
+          <label className="label" htmlFor="reason-input">Reason *</label>
+          <textarea id="reason-input" className="input" rows={2} maxLength={255} autoFocus value={reason}
+            onChange={e => setReason(e.target.value)} placeholder={placeholder} />
+          <p className="mt-1 text-xs text-gray-400">Saved in the audit log.</p>
+        </div>
+        {m.error && (
+          <div role="alert" className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-sm text-red-700">
+            <AlertCircle size={16} className="mt-0.5 shrink-0" /> {apiErr(m.error, 'Something went wrong. Please try again.')}
+          </div>
+        )}
+        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+          <button type="button" className="btn-secondary" onClick={onClose} disabled={m.isPending}><X size={15} /> Cancel</button>
+          <button type="submit" disabled={!ok || m.isPending}
+            className={danger ? 'btn bg-red-600 text-white hover:bg-red-700 min-w-[9rem]' : 'btn-primary min-w-[9rem]'}>
+            {m.isPending ? <><Loader2 size={15} className="animate-spin" /> Saving…</> : <><Icon size={15} /> {confirm}</>}
+          </button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}
+
+const PAY_MODES = [
+  { key: 'cash', label: 'Cash', icon: Banknote },
+  { key: 'upi', label: 'UPI', icon: Smartphone },
+  { key: 'card', label: 'Card', icon: CreditCard },
+  { key: 'cheque', label: 'Cheque', icon: CheckSquare },
+];
+
+function PaymentModal({ bill, due, onClose, onDone }) {
+  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+  const [amount, setAmount] = useState(String(due));
+  const [mode, setMode] = useState('cash');
+  const [reference, setReference] = useState('');
+  const [date, setDate] = useState(today);
+  const amt = Math.round(Number(amount || 0) * 100) / 100;
+  const tooMuch = amt > due;
+  const m = useMutation({
+    mutationFn: () => salesApi.addPayment(bill.id, { mode, amount: amt, reference: reference.trim() || null, payment_date: date }),
+    onSuccess: () => onDone(amt >= due ? `Payment of ${fmt(amt)} recorded — bill ${bill.bill_number} is now fully paid.` : `Payment of ${fmt(amt)} recorded. ${fmt(due - amt)} is still due.`),
+  });
+  const ok = amt > 0 && !tooMuch && date;
+
+  return (
+    <Dialog onClose={onClose} busy={m.isPending} labelledBy="pay-title">
+      <form className="space-y-5" onSubmit={e => { e.preventDefault(); if (ok) m.mutate(); }} noValidate>
+        <div className="flex items-start gap-3">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-green-50 text-green-700"><Wallet size={18} /></div>
+          <div>
+            <h2 id="pay-title" className="text-lg font-semibold text-ink">Record payment</h2>
+            <p className="text-sm text-gray-500">Bill {bill.bill_number} · <span className="font-medium text-red-600">{fmt(due)} due</span></p>
+          </div>
+        </div>
+
+        <div>
+          <span className="label">Paid by</span>
+          <div className="grid grid-cols-4 gap-2">
+            {PAY_MODES.map(({ key, label, icon: I }) => (
+              <button key={key} type="button" onClick={() => setMode(key)} aria-pressed={mode === key}
+                className={`flex flex-col items-center gap-1 rounded-lg border px-2 py-2.5 text-xs font-medium transition-all ${mode === key ? 'border-blue-500 bg-blue-50 text-blue-700' : 'border-gray-200 text-gray-500 hover:border-gray-300'}`}>
+                <I size={16} /> {label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div>
+            <label className="label" htmlFor="pay-amount">Amount (₹) *</label>
+            <input id="pay-amount" type="number" min={0} step="0.01" className={`input text-lg font-semibold ${tooMuch ? '!border-red-300' : ''}`}
+              value={amount} onChange={e => setAmount(e.target.value)} autoFocus />
+            {tooMuch
+              ? <p className="mt-1 text-xs text-red-600">More than the {fmt(due)} due.</p>
+              : amt > 0 && amt < due
+                ? <p className="mt-1 text-xs text-amber-700">{fmt(due - amt)} will still be due.</p>
+                : amt === due ? <p className="mt-1 text-xs text-green-700">Clears the bill in full.</p> : null}
+          </div>
+          <div>
+            <label className="label" htmlFor="pay-date">Date</label>
+            <input id="pay-date" type="date" className="input" max={today} value={date} onChange={e => setDate(e.target.value)} />
+          </div>
+        </div>
+        {mode !== 'cash' && (
+          <div>
+            <label className="label" htmlFor="pay-ref">{mode === 'upi' ? 'UPI transaction ID' : mode === 'card' ? 'Last 4 digits / approval code' : 'Cheque number'} (optional)</label>
+            <input id="pay-ref" className="input" maxLength={100} value={reference} onChange={e => setReference(e.target.value)} />
+          </div>
+        )}
+
+        {m.error && (
+          <div role="alert" className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-sm text-red-700">
+            <AlertCircle size={16} className="mt-0.5 shrink-0" /> {apiErr(m.error, 'The payment could not be saved. Please try again.')}
+          </div>
+        )}
+        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+          <button type="button" className="btn-secondary" onClick={onClose} disabled={m.isPending}><X size={15} /> Cancel</button>
+          <button type="submit" className="btn-primary min-w-[10rem]" disabled={!ok || m.isPending}>
+            {m.isPending ? <><Loader2 size={15} className="animate-spin" /> Saving…</> : <><Check size={15} /> Save payment</>}
+          </button>
+        </div>
+      </form>
+    </Dialog>
   );
 }

@@ -13,13 +13,14 @@ class SalesBill extends Model
         'customer_id', 'created_by', 'approved_by', 'bill_number', 'bill_date',
         'subtotal', 'discount_amount', 'discount_reason', 'tax_amount', 'total_amount',
         'amount_paid', 'status', 'notes', 'is_walk_in', 'walk_in_name', 'walk_in_phone',
-        'customer_email', 'posted_at', 'emailed_at',
+        'customer_email', 'posted_at', 'emailed_at', 'voided_at', 'voided_by', 'void_reason',
     ];
 
     protected $casts = [
         'bill_date'       => 'date',
         'posted_at'       => 'datetime',
         'emailed_at'      => 'datetime',
+        'voided_at'       => 'datetime',
         'subtotal'        => 'decimal:2',
         'discount_amount' => 'decimal:2',
         'tax_amount'      => 'decimal:2',
@@ -30,6 +31,7 @@ class SalesBill extends Model
 
     public function customer()  { return $this->belongsTo(Customer::class); }
     public function creator()   { return $this->belongsTo(User::class, 'created_by'); }
+    public function voider()    { return $this->belongsTo(User::class, 'voided_by'); }
     public function approver()  { return $this->belongsTo(User::class, 'approved_by'); }
     public function lineItems() { return $this->hasMany(BillLineItem::class, 'bill_id'); }
     public function payments()  { return $this->hasMany(Payment::class, 'bill_id'); }

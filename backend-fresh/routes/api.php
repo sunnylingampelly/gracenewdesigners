@@ -76,6 +76,7 @@ Route::middleware('auth:sanctum')->group(function () {
     // ── SALES ────────────────────────────────────────────────────────────────
     Route::apiResource('sales', SalesController::class)->parameters(['sales' => 'salesBill']);
     Route::post('sales/{salesBill}/post',        [SalesController::class, 'post']);
+    Route::post('sales/{salesBill}/restore',     [SalesController::class, 'restore']);
     Route::post('sales/{salesBill}/void',        [SalesController::class, 'void']);
     Route::post('sales/{salesBill}/email',       [SalesController::class, 'email']);
     Route::post('sales/{salesBill}/payments',    [SalesController::class, 'addPayment']);

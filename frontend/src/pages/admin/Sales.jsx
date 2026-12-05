@@ -76,7 +76,7 @@ export default function Sales() {
       b.amount_paid,
       b.amount_due,
       b.status,
-      b.payments?.[0]?.mode ?? '',
+      [...new Set((b.payments ?? []).map(p => p.mode))].join(' + '),
     ]);
     exportCSV(`sales-${fromDate}-to-${toDate}.csv`,
       ['Bill #','Date','Customer','Staff','Total','Paid','Due','Status','Payment Mode'],
@@ -144,7 +144,7 @@ export default function Sales() {
         </div>
         <select className="input w-32 text-sm" value={status} onChange={e => { setStatus(e.target.value); setPage(1); }}>
           <option value="">All statuses</option>
-          {STATUSES.map(s => <option key={s} value={s}>{s}</option>)}
+          {STATUSES.map(s => <option key={s} value={s}>{({ draft: 'Draft', posted: 'Due', paid: 'Paid', partial: 'Part paid', void: 'Voided', refunded: 'Refunded' })[s]}</option>)}
         </select>
         <select className="input w-28 text-sm" value={payMode} onChange={e => { setPayMode(e.target.value); setPage(1); }}>
           <option value="">All modes</option>
@@ -179,7 +179,7 @@ export default function Sales() {
                   <td className="px-4 py-3 text-gray-500 text-xs">{format(new Date(b.bill_date), 'd MMM yy')}</td>
                   <td className="px-4 py-3">{b.customer?.name ?? b.walk_in_name ?? 'Walk-in'}</td>
                   <td className="px-4 py-3 text-gray-500 text-xs">{b.creator?.name}</td>
-                  <td className="px-4 py-3 text-xs capitalize text-gray-500">{b.payments?.[0]?.mode ?? '—'}</td>
+                  <td className="px-4 py-3 text-xs text-gray-500">{[...new Set((b.payments ?? []).map(p => p.mode === 'upi' ? 'UPI' : p.mode[0].toUpperCase() + p.mode.slice(1)))].join(' + ') || <span className="text-amber-700">Not paid</span>}</td>
                   <td className="px-4 py-3 text-right font-medium">{fmt(b.total_amount)}</td>
                   <td className="px-4 py-3 text-right text-amber-700">{b.amount_due > 0 ? fmt(b.amount_due) : '—'}</td>
                   <td className="px-4 py-3"><StatusBadge status={b.status} /></td>

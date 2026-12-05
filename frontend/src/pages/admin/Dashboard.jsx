@@ -561,11 +561,12 @@ export default function Dashboard() {
 export function StatusBadge({ status }) {
   const map = {
     draft:   'bg-gray-100 text-gray-600',
-    posted:  'bg-blue-100 text-blue-700',
+    posted:  'bg-red-50 text-red-700',
     paid:    'bg-green-100 text-green-700',
     partial: 'bg-amber-100 text-amber-700',
-    void:    'bg-red-100 text-red-700',
+    void:    'bg-gray-200 text-gray-500 line-through',
     refunded:'bg-purple-100 text-purple-700',
   };
-  return <span className={`badge ${map[status] ?? 'bg-gray-100 text-gray-500'}`}>{status}</span>;
+  const label = { posted: 'due', partial: 'part paid', void: 'voided' }[status] ?? status;
+  return <span className={`badge ${map[status] ?? 'bg-gray-100 text-gray-500'}`}>{label}</span>;
 }

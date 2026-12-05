@@ -87,7 +87,10 @@ export default function NewSale() {
 
   // ── Payment ───────────────────────────────────────────────
   const [payMode,    setPayMode]    = useState('cash');
-  const [paidAmount, setPaidAmount] = useState('');
+  const [payStatus,  setPayStatus]  = useState('full');   // full | part | later
+  const [partAmount, setPartAmount] = useState('');
+  const [cashGiven,  setCashGiven]  = useState('');       // optional, to work out change
+  const [payRef,     setPayRef]     = useState('');
 
   // ── Overall bill discount (applied after item discounts) ──
   const [discType,   setDiscType]   = useState('amount'); // amount | percent
@@ -141,11 +144,12 @@ export default function NewSale() {
   const billDisc = round2(Math.min(subtotal, Math.max(0, discType === 'percent' ? subtotal * Math.min(discNum, 100) / 100 : discNum)));
   const totalDisc = round2(itemDisc + billDisc);
   const total    = round2(subtotal - billDisc);
-  const paid     = Number(paidAmount || 0);
-  const balance  = total - paid;
+  const paid     = payStatus === 'full' ? total : payStatus === 'part' ? round2(Number(partAmount || 0)) : 0;
+  const balance  = round2(total - paid);
+  const change   = payStatus === 'full' && payMode === 'cash' && Number(cashGiven) > total ? round2(Number(cashGiven) - total) : 0;
   const itemCount = items.reduce((s, it) => s + Number(it.quantity || 0), 0);
 
-  const dirty = items.length > 0 || phone || custName || email || paidAmount || discValue;
+  const dirty = items.length > 0 || phone || custName || email || partAmount || discValue;
 
   // ── Item helpers ──────────────────────────────────────────
   function addItem() {
@@ -189,7 +193,12 @@ export default function NewSale() {
     if (discNum < 0) return 'Discount cannot be negative.';
     if (discType === 'percent' && discNum > 100) return 'Discount cannot be more than 100%.';
     if (discType === 'amount' && discNum > subtotal) return `Discount cannot be more than the bill amount (${fmt(subtotal)}).`;
-    if (paid < 0) return 'Amount received cannot be negative.';
+    if (payStatus === 'part') {
+      if (!(paid > 0)) return 'Enter the amount the customer paid now.';
+      if (paid >= total) return 'That covers the whole bill — choose "Paid in full" instead.';
+    }
+    if (payStatus === 'full' && payMode === 'cash' && cashGiven !== '' && Number(cashGiven) < total)
+      return `Cash given (${fmt(cashGiven)}) is less than the total (${fmt(total)}). Choose "Part payment" if the rest is due later.`;
     return null;
   }
 
@@ -223,6 +232,7 @@ export default function NewSale() {
         : null,
       payment_mode:   payMode,
       amount_paid:    paid,
+      payment_reference: payStatus !== 'later' && payRef.trim() ? payRef.trim() : null,
       items: items.map(it => ({
         variant_id:       it.variant_id,
         quantity:         Number(it.quantity),
@@ -253,7 +263,7 @@ export default function NewSale() {
 
   function resetForm() {
     setSaved(null); setItems([]); setPhone(''); setCustName(''); setEmail(''); setEmailTouched(false);
-    setSendEmail(true); setPaidAmount(''); setDiscValue(''); setDiscReason(''); setDiscType('amount'); setPayMode('cash'); setCustomerMode('existing');
+    setSendEmail(true); setPayStatus('full'); setPartAmount(''); setCashGiven(''); setPayRef(''); setDiscValue(''); setDiscReason(''); setDiscType('amount'); setPayMode('cash'); setCustomerMode('existing');
     setTriedSubmit(false); setError(''); setCountry(DEFAULT_COUNTRY);
   }
 
@@ -285,9 +295,12 @@ export default function NewSale() {
               {itemDisc > 0 && <Row label="Item discounts" value={<span className="text-red-600">− {fmt(itemDisc)}</span>} />}
               {billDisc > 0 && <Row label={`Bill discount${discType === 'percent' ? ` (${discNum}%)` : ''}`} value={<span className="text-red-600">− {fmt(billDisc)}</span>} />}
               <Row label="Total" value={<span className="text-base font-semibold">{fmt(total)}</span>} />
-              <Row label={`Received · ${PAYMENT_MODES.find(m => m.key === payMode)?.label}`} value={fmt(Math.min(paid, total))} />
+              <Row label="Payment" value={
+                payStatus === 'full' ? <span className="font-medium text-green-700">Paid in full · {PAYMENT_MODES.find(m => m.key === payMode)?.label}</span>
+                : payStatus === 'part' ? <>{fmt(paid)} now · {PAYMENT_MODES.find(m => m.key === payMode)?.label}</>
+                : <span className="font-medium text-amber-700">Pay later</span>} />
               {balance > 0 && <Row label="Balance due" value={<span className="font-semibold text-red-600">{fmt(balance)}</span>} />}
-              {balance < 0 && <Row label="Change to return" value={<span className="font-semibold text-green-700">{fmt(-balance)}</span>} />}
+              {change > 0 && <Row label="Change to return" value={<span className="font-semibold text-green-700">{fmt(change)}</span>} />}
               <Row label="E-bill" value={willEmail ? <span className="break-all">{email.trim()}</span> : <span className="text-gray-400">Not emailed</span>} />
             </dl>
 
@@ -546,50 +559,92 @@ export default function NewSale() {
         </div>
 
         {/* ── Payment ── */}
-        <div className="card space-y-4">
+        <div className="card space-y-5">
           <h2 className="text-sm font-medium text-gray-700">Payment</h2>
 
-          <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
-            {PAYMENT_MODES.map(({ key, label, icon: Icon }) => (
-              <button key={key} type="button" onClick={() => setPayMode(key)} aria-pressed={payMode === key}
-                className={`flex items-center gap-2 rounded-lg border px-4 py-3 text-sm font-medium transition-all ${
-                  payMode === key ? 'border-blue-500 bg-blue-50 text-blue-700 shadow-sm' : 'border-gray-200 text-gray-500 hover:border-gray-300'}`}>
-                <Icon size={16} /> {label}
-              </button>
-            ))}
+          <div>
+            <span className="label">Has the customer paid?</span>
+            <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Payment status">
+              {[
+                ['full',  'Paid in full', 'Whole amount received'],
+                ['part',  'Part payment', 'Advance now, rest later'],
+                ['later', 'Pay later',    'Nothing received yet'],
+              ].map(([k, l, d]) => (
+                <button key={k} type="button" role="radio" aria-checked={payStatus === k} onClick={() => setPayStatus(k)}
+                  className={`rounded-lg border px-3 py-2.5 text-left transition-all ${payStatus === k
+                    ? (k === 'full' ? 'border-green-500 bg-green-50 shadow-sm' : k === 'part' ? 'border-amber-500 bg-amber-50 shadow-sm' : 'border-red-400 bg-red-50 shadow-sm')
+                    : 'border-gray-200 hover:border-gray-300'}`}>
+                  <span className={`flex items-center gap-1.5 text-sm font-medium ${payStatus === k ? 'text-gray-900' : 'text-gray-600'}`}>
+                    {payStatus === k && <Check size={14} />} {l}
+                  </span>
+                  <span className="mt-0.5 block text-[11px] leading-tight text-gray-500">{d}</span>
+                </button>
+              ))}
+            </div>
           </div>
+
+          {payStatus !== 'later' && (
+            <div>
+              <span className="label">Paid by</span>
+              <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
+                {PAYMENT_MODES.map(({ key, label, icon: Icon }) => (
+                  <button key={key} type="button" onClick={() => setPayMode(key)} aria-pressed={payMode === key}
+                    className={`flex items-center gap-2 rounded-lg border px-4 py-3 text-sm font-medium transition-all ${
+                      payMode === key ? 'border-blue-500 bg-blue-50 text-blue-700 shadow-sm' : 'border-gray-200 text-gray-500 hover:border-gray-300'}`}>
+                    <Icon size={16} /> {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
 
           <div className="flex flex-wrap items-start gap-6">
             <div className="w-full max-w-xs space-y-5">
-            <div>
-              <label className="label" htmlFor="bill-disc">Overall discount</label>
-              <div className="flex gap-2">
-                <div className="flex shrink-0 rounded-md bg-gray-100 p-0.5 text-sm" role="group" aria-label="Discount type">
-                  {[['amount', '₹'], ['percent', '%']].map(([k, l]) => (
-                    <button key={k} type="button" onClick={() => setDiscType(k)} aria-pressed={discType === k}
-                      className={`w-10 rounded py-1.5 font-medium transition-colors ${discType === k ? 'bg-white text-gray-800 shadow' : 'text-gray-500'}`}>{l}</button>
-                  ))}
+              {payStatus === 'part' && (
+                <div>
+                  <label className="label" htmlFor="part-amount">Amount paid now (₹) *</label>
+                  <input id="part-amount" type="number" min={0} step="0.01" className="input text-lg font-semibold" placeholder="e.g. 5000"
+                    value={partAmount} onChange={e => setPartAmount(e.target.value)} />
+                  {paid > 0 && paid < total && <p className="mt-1 text-xs text-amber-700">{fmt(balance)} will be due. Record it later from the bill page.</p>}
                 </div>
-                <input id="bill-disc" type="number" min={0} max={discType === 'percent' ? 100 : undefined} step="0.01" className="input"
-                  placeholder={discType === 'percent' ? 'e.g. 10' : 'e.g. 500'} value={discValue} onChange={e => setDiscValue(e.target.value)} />
+              )}
+              {payStatus === 'full' && payMode === 'cash' && (
+                <div>
+                  <label className="label" htmlFor="cash-given">Cash given by customer (optional)</label>
+                  <input id="cash-given" type="number" min={0} step="1" className="input" placeholder={fmt(total)}
+                    value={cashGiven} onChange={e => setCashGiven(e.target.value)} />
+                  {change > 0 && <p className="mt-1 text-sm font-medium text-green-700">Return {fmt(change)} change</p>}
+                </div>
+              )}
+              {payStatus !== 'later' && payMode !== 'cash' && (
+                <div>
+                  <label className="label" htmlFor="pay-ref">
+                    {payMode === 'upi' ? 'UPI transaction ID' : payMode === 'card' ? 'Card – last 4 digits / approval code' : 'Cheque number'} (optional)
+                  </label>
+                  <input id="pay-ref" className="input" maxLength={100} value={payRef} onChange={e => setPayRef(e.target.value)} />
+                </div>
+              )}
+
+              <div>
+                <label className="label" htmlFor="bill-disc">Overall discount</label>
+                <div className="flex gap-2">
+                  <div className="flex shrink-0 rounded-md bg-gray-100 p-0.5 text-sm" role="group" aria-label="Discount type">
+                    {[['amount', '₹'], ['percent', '%']].map(([k, l]) => (
+                      <button key={k} type="button" onClick={() => setDiscType(k)} aria-pressed={discType === k}
+                        className={`w-10 rounded py-1.5 font-medium transition-colors ${discType === k ? 'bg-white text-gray-800 shadow' : 'text-gray-500'}`}>{l}</button>
+                    ))}
+                  </div>
+                  <input id="bill-disc" type="number" min={0} max={discType === 'percent' ? 100 : undefined} step="0.01" className="input"
+                    placeholder={discType === 'percent' ? 'e.g. 10' : 'e.g. 500'} value={discValue} onChange={e => setDiscValue(e.target.value)} />
+                </div>
+                {discNum > 0 && (
+                  <input className="input mt-2 text-sm" placeholder="Reason (optional) — e.g. festive offer" maxLength={120}
+                    value={discReason} onChange={e => setDiscReason(e.target.value)} />
+                )}
+                {billDisc > 0 && discType === 'percent' && <p className="mt-1 text-xs text-gray-500">{discNum}% of {fmt(subtotal)} = {fmt(billDisc)}</p>}
               </div>
-              {discNum > 0 && (
-                <input className="input mt-2 text-sm" placeholder="Reason (optional) — e.g. festive offer" maxLength={120}
-                  value={discReason} onChange={e => setDiscReason(e.target.value)} />
-              )}
-              {billDisc > 0 && discType === 'percent' && <p className="mt-1 text-xs text-gray-500">{discNum}% of {fmt(subtotal)} = {fmt(billDisc)}</p>}
             </div>
-            <div>
-              <label className="label">Amount received (₹)</label>
-              <input type="number" min={0} className="input text-lg font-semibold" placeholder={fmt(total)}
-                value={paidAmount} onChange={e => setPaidAmount(e.target.value)} />
-              {total > 0 && (
-                <button type="button" onClick={() => setPaidAmount(String(total))} className="mt-1 text-xs text-blue-600 hover:underline">
-                  Set exact amount ({fmt(total)})
-                </button>
-              )}
-            </div>
-            </div>
+
             <div className="ml-auto w-full max-w-xs space-y-2 rounded-lg bg-gray-50 p-4 text-sm">
               <div className="flex justify-between text-gray-500"><span>Items total</span><span>{fmt(gross)}</span></div>
               {itemDisc > 0 && <div className="flex justify-between text-red-600"><span>Item discounts</span><span>− {fmt(itemDisc)}</span></div>}
@@ -600,14 +655,13 @@ export default function NewSale() {
               )}
               <div className="flex justify-between border-t border-gray-200 pt-2 text-base font-semibold"><span>Total</span><span>{fmt(total)}</span></div>
               {totalDisc > 0 && <p className="text-right text-xs font-medium text-green-700">Customer saves {fmt(totalDisc)}</p>}
-              {paid > 0 && (
+              {total > 0 && (
                 <>
                   <div className="flex justify-between text-green-600"><span>Received</span><span>{fmt(paid)}</span></div>
-                  {balance === 0
+                  {balance <= 0
                     ? <div className="flex justify-between font-semibold text-green-600"><span>Fully paid</span><Check size={16} /></div>
-                    : <div className={`flex justify-between font-semibold ${balance > 0 ? 'text-red-600' : 'text-green-600'}`}>
-                        <span>{balance > 0 ? 'Balance due' : 'Change to return'}</span><span>{fmt(Math.abs(balance))}</span>
-                      </div>}
+                    : <div className="flex justify-between font-semibold text-red-600"><span>Balance due</span><span>{fmt(balance)}</span></div>}
+                  {change > 0 && <div className="flex justify-between text-green-700"><span>Change to return</span><span>{fmt(change)}</span></div>}
                 </>
               )}
             </div>
