@@ -74,7 +74,7 @@ function Categories({ site, categories }) {
             <Link to={`/collections?category=${c.id}`} className="group block">
               <div className="relative aspect-[3/4] overflow-hidden">
                 <Img src={storageUrl(c.image_path)} alt={c.name} className="absolute inset-0" label={c.name}
-                  imgClassName="transition-transform duration-[1.6s] ease-luxe group-hover:scale-105" />
+                  imgClassName="origin-top object-top transition-transform duration-[1.6s] ease-luxe group-hover:scale-105" />
                 <div className="absolute inset-0 bg-gradient-to-t from-night/70 via-night/0 to-transparent" />
                 <div className="absolute inset-x-0 bottom-0 flex items-end justify-between p-5 text-ivory">
                   <div>
@@ -165,7 +165,7 @@ function Occasions({ site }) {
           <li key={c.n} className="reveal w-[80vw] shrink-0 sm:w-[46vw] lg:w-auto" style={{ transitionDelay: `${i * 110}ms` }}>
             <Link to={c.filter ? `/collections?occasion=${encodeURIComponent(c.filter)}` : '/collections'} className="group relative block aspect-[3/4] overflow-hidden bg-ink-soft lg:aspect-[4/5]">
               {c.image ? (
-                <Img src={c.image} alt={c.title} className="absolute inset-0" imgClassName="transition-transform duration-[1.8s] ease-luxe group-hover:scale-105" />
+                <Img src={c.image} alt={c.title} className="absolute inset-0" imgClassName="origin-top object-top transition-transform duration-[1.8s] ease-luxe group-hover:scale-105" />
               ) : (
                 <div className="absolute inset-0 bg-gradient-to-br from-peacock-deep/60 via-ink-soft to-night" aria-hidden="true" />
               )}
@@ -198,7 +198,7 @@ function Gallery({ site, products }) {
         <div className="grid grid-flow-row-dense auto-rows-[9.5rem] grid-cols-2 gap-2 sm:auto-rows-[13rem] sm:gap-3 lg:grid-cols-4 lg:auto-rows-[15rem]">
           {shots.map(({ p, path }, i) => (
             <Link key={path + i} to={`/products/${p.slug || p.id}`} className={`reveal group relative overflow-hidden ${spans[i] ?? ''}`} style={{ transitionDelay: `${(i % 4) * 70}ms` }}>
-              <Img src={storageUrl(path)} alt={p.name} className="absolute inset-0" imgClassName="transition-transform duration-[1.4s] ease-luxe group-hover:scale-105" />
+              <Img src={storageUrl(path)} alt={p.name} className="absolute inset-0" imgClassName="origin-top object-top transition-transform duration-[1.4s] ease-luxe group-hover:scale-105" />
               <div className="absolute inset-0 flex items-end bg-gradient-to-t from-night/70 via-transparent to-transparent p-4 opacity-0 transition-opacity duration-500 group-hover:opacity-100">
                 <p className="display text-lg text-ivory">{p.name}</p>
               </div>
