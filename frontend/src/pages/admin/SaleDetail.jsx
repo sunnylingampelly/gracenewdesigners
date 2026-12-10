@@ -260,59 +260,31 @@ export default function SaleDetail() {
         </div>
 
         {/* Totals */}
-        <div className="border-t border-gray-100 px-4 py-3 flex flex-col items-end gap-1 text-sm">
-          {(() => {
-            const gross    = (bill.line_items ?? []).reduce((s, li) => s + Number(li.unit_price) * Number(li.quantity), 0);
-            const itemDisc = (bill.line_items ?? []).reduce((s, li) => s + Number(li.discount_amount || 0), 0);
-            const billDisc = Number(bill.discount_amount || 0);
-            return (
-              <>
-                <div className="flex gap-16">
-                  <span className="text-gray-500">Items total</span>
-                  <span>{fmt(gross)}</span>
-                </div>
-                {itemDisc > 0 && (
-                  <div className="flex gap-16">
-                    <span className="text-gray-500">Item discounts</span>
-                    <span className="text-red-600">− {fmt(itemDisc)}</span>
-                  </div>
-                )}
+        {(() => {
+          const gross    = (bill.line_items ?? []).reduce((s, li) => s + Number(li.unit_price) * Number(li.quantity), 0);
+          const itemDisc = (bill.line_items ?? []).reduce((s, li) => s + Number(li.discount_amount || 0), 0);
+          const billDisc = Number(bill.discount_amount || 0);
+          const savings  = itemDisc + billDisc;
+          return (
+            <div className="border-t border-gray-100 px-4 py-4">
+              <dl className="ml-auto w-full space-y-2 text-sm tabular-nums sm:max-w-sm">
+                <TotalRow label="Items total" value={fmt(gross)} />
+                {itemDisc > 0 && <TotalRow label="Item discounts" value={`− ${fmt(itemDisc)}`} valueClass="text-red-600" />}
                 {billDisc > 0 && (
-                  <div className="flex gap-16">
-                    <span className="text-gray-500">Bill discount{bill.discount_reason ? ` (${bill.discount_reason})` : ''}</span>
-                    <span className="text-red-600">− {fmt(billDisc)}</span>
-                  </div>
+                  <TotalRow
+                    label={<>Bill discount{bill.discount_reason && <span className="block text-xs text-gray-400">{bill.discount_reason}</span>}</>}
+                    value={`− ${fmt(billDisc)}`} valueClass="text-red-600" />
                 )}
-                {itemDisc + billDisc > 0 && (
-                  <div className="flex gap-16 text-xs font-medium text-green-700">
-                    <span>Total savings</span>
-                    <span>{fmt(itemDisc + billDisc)}</span>
-                  </div>
-                )}
-              </>
-            );
-          })()}
-          {bill.tax_amount > 0 && (
-            <div className="flex gap-16">
-              <span className="text-gray-500">Tax</span>
-              <span>{fmt(bill.tax_amount)}</span>
+                {bill.tax_amount > 0 && <TotalRow label="Tax" value={fmt(bill.tax_amount)} />}
+                <TotalRow label="Total" value={fmt(bill.total_amount)}
+                  className="border-t border-gray-200 pt-2 text-base font-semibold" labelClass="text-gray-900" />
+                {savings > 0 && <TotalRow label="Customer saved" value={fmt(savings)} className="text-xs font-medium" labelClass="text-green-700" valueClass="text-green-700" />}
+                <TotalRow label="Paid" value={fmt(bill.amount_paid)} className="border-t border-dashed border-gray-200 pt-2" labelClass="text-green-700" valueClass="text-green-700" />
+                {bill.amount_due > 0 && <TotalRow label="Balance due" value={fmt(bill.amount_due)} className="font-semibold" labelClass="text-red-700" valueClass="text-red-700" />}
+              </dl>
             </div>
-          )}
-          <div className="flex gap-16 font-semibold text-base border-t border-gray-100 pt-1 mt-1 w-full justify-end">
-            <span>Total</span>
-            <span>{fmt(bill.total_amount)}</span>
-          </div>
-          <div className="flex gap-16 text-green-700">
-            <span>Paid</span>
-            <span>{fmt(bill.amount_paid)}</span>
-          </div>
-          {bill.amount_due > 0 && (
-            <div className="flex gap-16 text-red-700 font-medium">
-              <span>Due</span>
-              <span>{fmt(bill.amount_due)}</span>
-            </div>
-          )}
-        </div>
+          );
+        })()}
       </div>
 
       {/* Payments */}
@@ -705,5 +677,14 @@ function PaymentModal({ bill, due, onClose, onDone }) {
         </div>
       </form>
     </Dialog>
+  );
+}
+
+function TotalRow({ label, value, className = '', labelClass = 'text-gray-500', valueClass = 'text-gray-900' }) {
+  return (
+    <div className={`flex items-start justify-between gap-6 ${className}`}>
+      <dt className={`min-w-0 ${labelClass}`}>{label}</dt>
+      <dd className={`shrink-0 text-right ${valueClass}`}>{value}</dd>
+    </div>
   );
 }

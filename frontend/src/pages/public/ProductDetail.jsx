@@ -85,18 +85,19 @@ export default function ProductDetail() {
 
   const onScroll = e => {
     const el = e.currentTarget;
-    setActive(Math.round(el.scrollLeft / el.clientWidth));
+    const slide = el.firstElementChild?.clientWidth || el.clientWidth;
+    setActive(Math.min(images.length - 1, Math.round(el.scrollLeft / slide)));
   };
 
   return (
     <div ref={ref}>
       <div className="pt-[var(--hdr)]">
         {/* Breadcrumb (desktop) */}
-        <nav aria-label="Breadcrumb" className="wrap hidden py-6 text-[0.68rem] uppercase tracking-[0.18em] text-stone lg:block">
-          <Link to="/" className="hover:text-ink">Home</Link><span className="mx-2">/</span>
-          <Link to="/collections" className="hover:text-ink">Collections</Link><span className="mx-2">/</span>
-          {product.category && <><Link to={`/collections?category=${product.category.id}`} className="hover:text-ink">{product.category.name}</Link><span className="mx-2">/</span></>}
-          <span className="text-ink">{product.name}</span>
+        <nav aria-label="Breadcrumb" className="wrap hidden min-w-0 items-center whitespace-nowrap py-6 text-[0.68rem] uppercase tracking-[0.18em] text-stone lg:flex">
+          <Link to="/" className="shrink-0 hover:text-ink">Home</Link><span className="mx-2 shrink-0">/</span>
+          <Link to="/collections" className="shrink-0 hover:text-ink">Collections</Link><span className="mx-2 shrink-0">/</span>
+          {product.category && <><Link to={`/collections?category=${product.category.id}`} className="shrink-0 hover:text-ink">{product.category.name}</Link><span className="mx-2 shrink-0">/</span></>}
+          <span className="min-w-0 max-w-[48ch] truncate text-ink" title={product.name}>{product.name}</span>
         </nav>
 
         <div className="lg:wrap lg:grid lg:grid-cols-12 lg:gap-14">
@@ -106,7 +107,7 @@ export default function ProductDetail() {
             <div className="relative lg:hidden">
               <div ref={scroller} onScroll={onScroll} className="scrollbar-none flex snap-x snap-mandatory overflow-x-auto">
                 {(images.length ? images : [{ id: 'ph', url: null }]).map((im, i) => (
-                  <div key={im.id} className="w-full shrink-0 snap-center">
+                  <div key={im.id} className={`w-full shrink-0 snap-start ${images.length > 1 ? 'md:w-1/2' : 'md:mx-auto md:w-2/3'}`}>
                     <Img src={im.url} alt={`${product.name}${i ? ` — view ${i + 1}` : ''}`} priority={i === 0} className="aspect-[4/5] w-full" label={product.name} />
                   </div>
                 ))}
@@ -115,7 +116,7 @@ export default function ProductDetail() {
                 <div className="absolute bottom-4 left-1/2 flex -translate-x-1/2 gap-1.5">
                   {images.map((im, i) => (
                     <button key={im.id} type="button" aria-label={`Show image ${i + 1}`}
-                      onClick={() => scroller.current?.scrollTo({ left: i * scroller.current.clientWidth, behavior: 'smooth' })}
+                      onClick={() => scroller.current?.scrollTo({ left: i * (scroller.current.firstElementChild?.clientWidth || scroller.current.clientWidth), behavior: 'smooth' })}
                       className={`h-1.5 rounded-full transition-all duration-500 ${i === active ? 'w-6 bg-ivory' : 'w-1.5 bg-ivory/50'}`} />
                   ))}
                 </div>
@@ -137,13 +138,17 @@ export default function ProductDetail() {
               {product.category?.name && (
                 <Link to={`/collections?category=${product.category.id}`} className="eyebrow text-peacock hover:underline">{product.category.name}</Link>
               )}
-              <h1 className="display mt-3 text-[2.6rem] leading-[1.02] text-ink sm:text-5xl">{product.name}</h1>
+              <h1 className="display mt-3 break-words text-[2.1rem] leading-[1.08] text-ink sm:text-[2.6rem] xl:text-[2.9rem]">{product.name}</h1>
               {product.collection?.name && <p className="mt-3 text-sm text-stone">{product.collection.name} Collection</p>}
 
-              <p className="mt-6 flex items-baseline gap-3 border-y border-hair py-5">
-                {price ? <span className="display text-3xl text-ink">{price}</span> : <span className="display text-2xl italic text-ink">Price on request</span>}
-                {product.occasion && <span className="ml-auto text-[0.68rem] uppercase tracking-[0.18em] text-stone">{product.occasion.replace('-', ' ')}</span>}
-              </p>
+              <div className="mt-6 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-y border-hair py-5">
+                {price
+                  ? <span className="display text-[1.9rem] leading-none text-ink">{price}</span>
+                  : <span className="display text-[1.6rem] italic leading-none text-ink">Price on request</span>}
+                {product.occasion && (
+                  <span className="border border-hair bg-white px-3 py-1.5 text-[0.64rem] uppercase leading-none tracking-[0.18em] text-stone">{product.occasion.replace(/-/g, ' ')}</span>
+                )}
+              </div>
 
               {sizes.length > 0 && (
                 <div className="mt-7">

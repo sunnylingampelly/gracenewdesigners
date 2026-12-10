@@ -139,9 +139,10 @@ export function ProductCard({ product, index = 0, className = '' }) {
         <WaIcon size={17} />
       </a>
       <Link to={href} className="mt-4 block">
-        {product.category?.name && <p className="eyebrow mb-1.5 text-stone">{product.category.name}</p>}
-        <h3 className="display text-[1.3rem] font-normal leading-snug text-ink transition-colors group-hover:text-peacock sm:text-[1.45rem]">{product.name}</h3>
-        <p className="mt-1 text-[0.8rem] text-stone">
+        <p className="eyebrow mb-1.5 truncate text-stone">{product.category?.name || '\u00a0'}</p>
+        {/* Names are clamped to two lines (with the space reserved) so prices line up across a row. */}
+        <h3 className="display line-clamp-2 min-h-[2.75em] text-[1.15rem] font-normal leading-snug text-ink transition-colors group-hover:text-peacock sm:text-[1.35rem]" title={product.name}>{product.name}</h3>
+        <p className="mt-1.5 truncate text-[0.8rem] text-stone">
           {price ? <span className="text-ink">From {price}</span> : 'Price on request'}
           {product.fabric && <span className="hidden sm:inline"> · {product.fabric}</span>}
         </p>

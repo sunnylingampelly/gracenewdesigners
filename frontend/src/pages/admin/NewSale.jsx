@@ -564,7 +564,7 @@ export default function NewSale() {
 
           <div>
             <span className="label">Has the customer paid?</span>
-            <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Payment status">
+            <div className="grid grid-cols-1 gap-2 min-[480px]:grid-cols-3" role="radiogroup" aria-label="Payment status">
               {[
                 ['full',  'Paid in full', 'Whole amount received'],
                 ['part',  'Part payment', 'Advance now, rest later'],
@@ -645,26 +645,22 @@ export default function NewSale() {
               </div>
             </div>
 
-            <div className="ml-auto w-full max-w-xs space-y-2 rounded-lg bg-gray-50 p-4 text-sm">
-              <div className="flex justify-between text-gray-500"><span>Items total</span><span>{fmt(gross)}</span></div>
-              {itemDisc > 0 && <div className="flex justify-between text-red-600"><span>Item discounts</span><span>− {fmt(itemDisc)}</span></div>}
-              {billDisc > 0 && (
-                <div className="flex justify-between text-red-600">
-                  <span>Bill discount{discType === 'percent' ? ` (${discNum}%)` : ''}</span><span>− {fmt(billDisc)}</span>
-                </div>
-              )}
-              <div className="flex justify-between border-t border-gray-200 pt-2 text-base font-semibold"><span>Total</span><span>{fmt(total)}</span></div>
-              {totalDisc > 0 && <p className="text-right text-xs font-medium text-green-700">Customer saves {fmt(totalDisc)}</p>}
+            <dl className="w-full space-y-2 rounded-lg bg-gray-50 p-4 text-sm tabular-nums sm:ml-auto sm:max-w-sm">
+              <SumRow label="Items total" value={fmt(gross)} />
+              {itemDisc > 0 && <SumRow label="Item discounts" value={`− ${fmt(itemDisc)}`} valueClass="text-red-600" />}
+              {billDisc > 0 && <SumRow label={`Bill discount${discType === 'percent' ? ` (${discNum}%)` : ''}`} value={`− ${fmt(billDisc)}`} valueClass="text-red-600" />}
+              <SumRow label="Total" value={fmt(total)} className="border-t border-gray-200 pt-2 text-base font-semibold" labelClass="text-gray-900" />
+              {totalDisc > 0 && <SumRow label="Customer saves" value={fmt(totalDisc)} className="text-xs font-medium" labelClass="text-green-700" valueClass="text-green-700" />}
               {total > 0 && (
                 <>
-                  <div className="flex justify-between text-green-600"><span>Received</span><span>{fmt(paid)}</span></div>
+                  <SumRow label="Received" value={fmt(paid)} className="border-t border-dashed border-gray-200 pt-2" labelClass="text-green-700" valueClass="text-green-700" />
                   {balance <= 0
-                    ? <div className="flex justify-between font-semibold text-green-600"><span>Fully paid</span><Check size={16} /></div>
-                    : <div className="flex justify-between font-semibold text-red-600"><span>Balance due</span><span>{fmt(balance)}</span></div>}
-                  {change > 0 && <div className="flex justify-between text-green-700"><span>Change to return</span><span>{fmt(change)}</span></div>}
+                    ? <SumRow label="Fully paid" value={<Check size={16} className="ml-auto" />} className="font-semibold" labelClass="text-green-700" valueClass="text-green-700" />
+                    : <SumRow label="Balance due" value={fmt(balance)} className="font-semibold" labelClass="text-red-600" valueClass="text-red-600" />}
+                  {change > 0 && <SumRow label="Change to return" value={fmt(change)} labelClass="text-green-700" valueClass="text-green-700" />}
                 </>
               )}
-            </div>
+            </dl>
           </div>
         </div>
 
@@ -688,11 +684,20 @@ export default function NewSale() {
   );
 }
 
+function SumRow({ label, value, className = '', labelClass = 'text-gray-500', valueClass = 'text-gray-900' }) {
+  return (
+    <div className={`flex items-center justify-between gap-6 ${className}`}>
+      <dt className={`min-w-0 ${labelClass}`}>{label}</dt>
+      <dd className={`shrink-0 text-right ${valueClass}`}>{value}</dd>
+    </div>
+  );
+}
+
 function Row({ label, value }) {
   return (
     <div className="flex items-start justify-between gap-4 px-4 py-2.5">
-      <dt className="text-gray-500">{label}</dt>
-      <dd className="text-right text-ink">{value}</dd>
+      <dt className="shrink-0 text-gray-500">{label}</dt>
+      <dd className="min-w-0 text-right tabular-nums text-ink">{value}</dd>
     </div>
   );
 }

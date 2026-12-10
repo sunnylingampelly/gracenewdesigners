@@ -158,6 +158,8 @@ export const usersApi = {
 export const rolesApi = {
   list:              ()           => client.get('/roles'),
   updatePermissions: (id, perms)  => client.put(`/roles/${id}`, { permissions: perms }),
+  create:            data          => client.post('/roles', data),
+  remove:            id            => client.delete(`/roles/${id}`),
 };
 
 export const modificationRequestsApi = {

@@ -84,11 +84,11 @@ export default function Collections() {
               </FilterChip>
             ))}
           </div>
-          <div className="flex items-center gap-2">
-            <label className="relative flex-1 lg:w-64 lg:flex-none">
+          <div className="flex shrink-0 items-center gap-2">
+            <label className="relative min-w-0 flex-1 lg:w-64 lg:flex-none">
               <span className="sr-only">Search pieces</span>
               <Search size={15} strokeWidth={1.5} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-stone" />
-              <input type="search" value={search} onChange={e => setSearch(e.target.value)} placeholder="Search pieces, fabrics…"
+              <input type="search" value={search} onChange={e => setSearch(e.target.value)} placeholder="Search pieces…"
                 className="h-10 w-full border border-hair bg-white pl-10 pr-3 text-sm text-ink placeholder-stone/70 outline-none transition-colors focus:border-ink" />
             </label>
             <label className="relative">
