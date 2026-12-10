@@ -112,3 +112,17 @@
   .store *, .store *::before, .store *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
   .reveal { opacity: 1; transform: none; }
 }
+
+/* Lead Orbit chat launcher: below lg the public site has a fixed bottom bar, so lift the launcher
+   above it. The widget lives in a closed shadow root, so we move its host instead. A transformed
+   full-viewport host becomes the containing block for the widget's fixed wrapper. Not applied while
+   the chat is open (.lo-open) so the chat window keeps its normal full-height position. */
+@media (max-width: 1023px) {
+  #leadorbit-chat:not(.lo-open) {
+    position: fixed;
+    inset: 0;
+    z-index: 2147483000;
+    pointer-events: none;
+    transform: translateY(calc(-1 * var(--chat-lift, 0px) - env(safe-area-inset-bottom, 0px)));
+  }
+}

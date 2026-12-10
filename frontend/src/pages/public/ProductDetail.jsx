@@ -108,7 +108,7 @@ export default function ProductDetail() {
               <div ref={scroller} onScroll={onScroll} className="scrollbar-none flex snap-x snap-mandatory overflow-x-auto">
                 {(images.length ? images : [{ id: 'ph', url: null }]).map((im, i) => (
                   <div key={im.id} className={`w-full shrink-0 snap-start ${images.length > 1 ? 'md:w-1/2' : 'md:mx-auto md:w-2/3'}`}>
-                    <Img src={im.url} alt={`${product.name}${i ? ` — view ${i + 1}` : ''}`} priority={i === 0} className="aspect-[4/5] w-full" label={product.name} />
+                    <Img src={im.url} alt={`${product.name}${i ? ` — view ${i + 1}` : ''}`} priority={i === 0} className="aspect-[4/5] w-full" imgClassName="object-top" label={product.name} />
                   </div>
                 ))}
               </div>
@@ -126,7 +126,7 @@ export default function ProductDetail() {
             {/* Desktop: editorial stack */}
             <div className="hidden gap-3 lg:grid lg:grid-cols-2">
               {(images.length ? images : [{ id: 'ph', url: null }]).map((im, i) => (
-                <Img key={im.id} src={im.url} alt={`${product.name}${i ? ` — view ${i + 1}` : ''}`} priority={i === 0} label={product.name}
+                <Img key={im.id} src={im.url} alt={`${product.name}${i ? ` — view ${i + 1}` : ''}`} priority={i === 0} label={product.name} imgClassName="object-top"
                   className={i === 0 || images.length === 2 ? 'col-span-2 aspect-[4/5]' : 'aspect-[3/4]'} />
               ))}
             </div>

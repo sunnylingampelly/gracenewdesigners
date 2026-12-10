@@ -52,6 +52,11 @@ export default function PublicLayout() {
   const overHero = pathname === '/' && !scrolled && !menuOpen;
   const announcement = s('announcement_text');
   const isProduct = pathname.startsWith('/products/');
+  // How far the chat bot launcher must sit above the mobile bottom bar (product page bar is taller).
+  useEffect(() => {
+    document.documentElement.style.setProperty('--chat-lift', isProduct ? '84px' : '76px');
+    return () => document.documentElement.style.removeProperty('--chat-lift');
+  }, [isProduct]);
   const enquireHref = waLink(`Hello ${brand}! I'd like to enquire about your collection.`);
   const [brandMain, brandLast] = brand.includes(' ') ? [brand.split(' ').slice(0, -1).join(' '), brand.split(' ').at(-1)] : [brand, ''];
 

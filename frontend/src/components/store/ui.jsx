@@ -118,9 +118,9 @@ export function ProductCard({ product, index = 0, className = '' }) {
     <article className={`reveal group relative ${className}`} style={{ transitionDelay: `${(index % 4) * 80}ms` }}>
       <Link to={href} className="block" aria-label={product.name}>
         <div className="relative aspect-[3/4] overflow-hidden bg-sand">
-          <Img src={primary} alt={product.name} className="absolute inset-0" imgClassName="transition-transform duration-[1.4s] ease-luxe group-hover:scale-[1.04]" label={product.name} />
+          <Img src={primary} alt={product.name} className="absolute inset-0" imgClassName="object-top transition-transform duration-[1.4s] ease-luxe group-hover:scale-[1.04]" label={product.name} />
           {secondary && (
-            <Img src={secondary} alt="" className="absolute inset-0 hidden opacity-0 transition-opacity duration-700 ease-luxe group-hover:opacity-100 md:block" />
+            <Img src={secondary} alt="" imgClassName="object-top" className="absolute inset-0 hidden opacity-0 transition-opacity duration-700 ease-luxe group-hover:opacity-100 md:block" />
           )}
           {product.occasion && (
             <span className="absolute left-3 top-3 bg-ivory/90 px-2.5 py-1 text-[0.6rem] font-medium uppercase tracking-[0.18em] text-ink backdrop-blur-sm">
